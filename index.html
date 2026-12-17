@@ -18,8 +18,8 @@
       <div class="brand">
         <div class="brand-badge" aria-hidden="true">RZ</div>
         <div>
-          <h1>Toyota Raize Fuel &amp; Operating Cost Tracker</h1>
-          <p class="subtitle">Track gas, PH maintenance wear rate, and GPS routes</p>
+          <h1>Toyota Raize Tracker</h1>
+          <p class="subtitle">Fuel, PH maintenance wear rate, and GPS routes</p>
         </div>
       </div>
       <div class="topbar-pills">
@@ -27,15 +27,34 @@
           <span class="dot" aria-hidden="true"></span>
           <span>36 L Tank</span>
         </div>
-        <div class="tank-pill" id="header-wear-pill" title="Active maintenance allocation per km">
+        <button
+          type="button"
+          class="tank-pill tank-pill-btn"
+          id="header-wear-btn"
+          title="Open maintenance wear rate breakdown"
+        >
           <span>Wear Rate: <strong id="header-wear-rate">₱1.60/km</strong></span>
-        </div>
+          <span class="pill-arrow" aria-hidden="true">▾</span>
+        </button>
       </div>
     </header>
 
-    <main class="grid-layout">
+    <!-- Mobile Navigation Tabs -->
+    <nav class="mobile-tabs" aria-label="View sections">
+      <button type="button" class="tab-btn active" data-tab="track">
+        Track &amp; Log
+      </button>
+      <button type="button" class="tab-btn" data-tab="history">
+        History <span id="tab-history-count" class="tab-badge">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="maint">
+        Maintenance
+      </button>
+    </nav>
+
+    <main class="grid-layout" data-active-tab="track">
       <!-- Left Column: Live Tracker + Trip Input -->
-      <div class="stack">
+      <div class="stack track-pane">
         <!-- Live GPS Location Tracker -->
         <section class="card tracker-card" aria-labelledby="tracker-heading">
           <div class="card-header">
@@ -221,6 +240,16 @@
                 <strong id="preview-total-cost" class="preview-value">--</strong>
                 <span id="preview-allin-km" class="preview-sub">All-in: -- / km</span>
               </div>
+              <div class="split-wrap" id="preview-split-wrap" hidden>
+                <div class="split-bar" aria-hidden="true">
+                  <span id="preview-gas-bar" class="split-gas" style="width: 50%"></span>
+                  <span id="preview-maint-bar" class="split-maint" style="width: 50%"></span>
+                </div>
+                <div class="split-legend">
+                  <span id="preview-gas-pct">Gas 0%</span>
+                  <span id="preview-maint-pct">Maint. 0%</span>
+                </div>
+              </div>
             </div>
 
             <p id="form-error" class="error-msg" role="alert" hidden></p>
@@ -234,107 +263,132 @@
       </div>
 
       <!-- Right Column: Summary Stats, Drive History, and Maintenance Breakdown -->
-      <section class="stack">
-        <div class="stats-grid" aria-label="Overall Trip Statistics">
-          <div class="stat-card">
-            <span class="stat-label">Total Distance</span>
-            <strong id="stat-distance" class="stat-value">0.0 km</strong>
-            <span id="stat-count" class="stat-sub">0 trips logged</span>
+      <section class="stack right-pane">
+        <div class="history-pane">
+          <div class="stats-grid" aria-label="Overall Trip Statistics">
+            <div class="stat-card">
+              <span class="stat-label">Total Distance</span>
+              <strong id="stat-distance" class="stat-value">0.00 km</strong>
+              <span id="stat-count" class="stat-sub">0 trips logged</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Fuel &amp; Avg</span>
+              <strong id="stat-liters" class="stat-value">0.00 L</strong>
+              <span id="stat-avg" class="stat-sub">0.0 km/L overall</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Gas Spent</span>
+              <strong id="stat-gas-cost" class="stat-value">₱0.00</strong>
+              <span id="stat-gas-km" class="stat-sub">₱0.00 / km</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Maintenance</span>
+              <strong id="stat-maint-cost" class="stat-value">₱0.00</strong>
+              <span class="stat-sub">Wear &amp; tear reserve</span>
+            </div>
+            <div class="stat-card stat-card-accent">
+              <span class="stat-label">True Operating Cost</span>
+              <strong id="stat-total-cost" class="stat-value">₱0.00</strong>
+              <span id="stat-allin-km" class="stat-sub">All-in: ₱0.00 / km</span>
+              <div class="split-bar compact" aria-hidden="true">
+                <span id="stat-gas-bar" class="split-gas" style="width: 50%"></span>
+                <span id="stat-maint-bar" class="split-maint" style="width: 50%"></span>
+              </div>
+            </div>
           </div>
-          <div class="stat-card">
-            <span class="stat-label">Fuel &amp; Avg</span>
-            <strong id="stat-liters" class="stat-value">0.00 L</strong>
-            <span id="stat-avg" class="stat-sub">0.0 km/L overall</span>
-          </div>
-          <div class="stat-card">
-            <span class="stat-label">Gas Spent</span>
-            <strong id="stat-gas-cost" class="stat-value">₱0.00</strong>
-            <span id="stat-gas-km" class="stat-sub">₱0.00 / km</span>
-          </div>
-          <div class="stat-card">
-            <span class="stat-label">Maintenance</span>
-            <strong id="stat-maint-cost" class="stat-value">₱0.00</strong>
-            <span class="stat-sub">Wear &amp; tear reserve</span>
-          </div>
-          <div class="stat-card stat-card-accent">
-            <span class="stat-label">True Operating Cost</span>
-            <strong id="stat-total-cost" class="stat-value">₱0.00</strong>
-            <span id="stat-allin-km" class="stat-sub">All-in: ₱0.00 / km</span>
-          </div>
+
+          <section class="card history-card" aria-labelledby="history-heading">
+            <div class="card-header wrap-header">
+              <div>
+                <h2 id="history-heading">Drive History</h2>
+                <p class="card-sub">Saved trips, GPS routes, and operating costs</p>
+              </div>
+              <div class="history-actions">
+                <button type="button" id="export-csv-btn" class="btn-ghost" disabled>
+                  Export CSV
+                </button>
+                <button type="button" id="clear-all-btn" class="btn-danger-ghost" disabled>
+                  Clear All
+                </button>
+              </div>
+            </div>
+
+            <div class="filter-bar" id="history-filters" role="group" aria-label="Filter trips">
+              <button type="button" class="filter-chip active" data-filter="all">All</button>
+              <button type="button" class="filter-chip" data-filter="gps">GPS Routes</button>
+              <button type="button" class="filter-chip" data-filter="pending">Pending km/L</button>
+            </div>
+
+            <div id="empty-state" class="empty-state">
+              <p>No drives logged yet.</p>
+              <span>Use the live GPS tracker or enter your drive details to record your first Raize trip.</span>
+            </div>
+
+            <div class="table-wrap" id="table-wrap" hidden>
+              <table class="trip-table">
+                <thead>
+                  <tr>
+                    <th>Date &amp; Time</th>
+                    <th>Avg (km/L)</th>
+                    <th>Distance</th>
+                    <th>Fuel</th>
+                    <th>Gas Cost</th>
+                    <th>Maint.</th>
+                    <th>Total Cost</th>
+                    <th><span class="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody id="trip-tbody"></tbody>
+              </table>
+            </div>
+          </section>
         </div>
 
-        <section class="card history-card" aria-labelledby="history-heading">
-          <div class="card-header">
-            <div>
-              <h2 id="history-heading">Drive History</h2>
-              <p class="card-sub">Saved trips, GPS routes, and operating costs</p>
-            </div>
-            <div class="history-actions">
-              <button type="button" id="export-csv-btn" class="btn-ghost" disabled>
-                Export CSV
-              </button>
-              <button type="button" id="clear-all-btn" class="btn-danger-ghost" disabled>
-                Clear All
-              </button>
-            </div>
-          </div>
-
-          <div id="empty-state" class="empty-state">
-            <p>No drives logged yet.</p>
-            <span>Use the live GPS tracker or enter your drive details on the left to record your first Raize trip.</span>
-          </div>
-
-          <div class="table-wrap" id="table-wrap" hidden>
-            <table class="trip-table">
-              <thead>
-                <tr>
-                  <th>Date &amp; Time</th>
-                  <th>Avg (km/L)</th>
-                  <th>Distance</th>
-                  <th>Fuel</th>
-                  <th>Gas Cost</th>
-                  <th>Maint.</th>
-                  <th>Total Cost</th>
-                  <th><span class="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody id="trip-tbody"></tbody>
-            </table>
-          </div>
-        </section>
-
         <!-- Raize Maintenance Wear Rate Calculator -->
-        <section class="card maint-card" aria-labelledby="maint-heading">
+        <section class="card maint-card maint-pane" id="maint-section" aria-labelledby="maint-heading">
           <div class="card-header">
             <div>
-              <h2 id="maint-heading">Raize Maintenance Wear Rate (PH Estimate)</h2>
+              <h2 id="maint-heading">Raize Maintenance Wear Rate</h2>
               <p class="card-sub">
-                Edit intervals or costs to customize your per-km allocation (synced with Drive Log)
+                PH wear-and-tear allocation: <strong id="maint-header-summary">₱1.60 / km</strong>
               </p>
             </div>
-            <button type="button" id="reset-maint-btn" class="btn-ghost">
-              Reset Defaults
-            </button>
+            <div class="maint-header-actions">
+              <button type="button" id="reset-maint-btn" class="btn-ghost">
+                Reset Defaults
+              </button>
+              <button
+                type="button"
+                id="maint-toggle-btn"
+                class="btn-ghost desktop-only"
+                aria-expanded="false"
+                aria-controls="maint-body"
+              >
+                Customize
+              </button>
+            </div>
           </div>
 
-          <div class="table-wrap">
-            <table class="maint-table">
-              <thead>
-                <tr>
-                  <th>Part / Service</th>
-                  <th>Interval (km)</th>
-                  <th>Est. Cost (₱)</th>
-                  <th>Cost / km</th>
-                </tr>
-              </thead>
-              <tbody id="maint-tbody"></tbody>
-              <tfoot>
-                <tr>
-                  <td colspan="3"><strong>Total Wear Rate</strong></td>
-                  <td><strong id="maint-total-rate">₱1.60 / km</strong></td>
-                </tr>
-              </tfoot>
-            </table>
+          <div id="maint-body" class="maint-body collapsed">
+            <div class="table-wrap">
+              <table class="maint-table">
+                <thead>
+                  <tr>
+                    <th>Part / Service</th>
+                    <th>Interval (km)</th>
+                    <th>Est. Cost (₱)</th>
+                    <th>Cost / km</th>
+                  </tr>
+                </thead>
+                <tbody id="maint-tbody"></tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="3"><strong>Total Wear Rate</strong></td>
+                    <td><strong id="maint-total-rate">₱1.60 / km</strong></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           </div>
         </section>
       </section>
@@ -362,6 +416,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"

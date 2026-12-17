@@ -55,6 +55,14 @@
     },
   ];
 
+  // Layout & navigation elements
+  const gridLayout = document.querySelector(".grid-layout");
+  const tabButtons = document.querySelectorAll(".tab-btn");
+  const tabHistoryCountEl = document.getElementById("tab-history-count");
+  const headerWearBtn = document.getElementById("header-wear-btn");
+  const headerWearRateEl = document.getElementById("header-wear-rate");
+  const toastEl = document.getElementById("toast");
+
   // Form elements
   const form = document.getElementById("trip-form");
   const dateInput = document.getElementById("trip-date");
@@ -73,6 +81,11 @@
   const previewMaintRateEl = document.getElementById("preview-maint-rate");
   const previewTotalCostEl = document.getElementById("preview-total-cost");
   const previewAllInKmEl = document.getElementById("preview-allin-km");
+  const previewSplitWrap = document.getElementById("preview-split-wrap");
+  const previewGasBar = document.getElementById("preview-gas-bar");
+  const previewMaintBar = document.getElementById("preview-maint-bar");
+  const previewGasPct = document.getElementById("preview-gas-pct");
+  const previewMaintPct = document.getElementById("preview-maint-pct");
 
   const formErrorEl = document.getElementById("form-error");
   const submitBtn = document.getElementById("submit-btn");
@@ -82,8 +95,11 @@
   const attachedSummaryEl = document.getElementById("attached-route-summary");
   const clearAttachedBtn = document.getElementById("clear-attached-btn");
 
-  // Header & Maintenance table elements
-  const headerWearRateEl = document.getElementById("header-wear-rate");
+  // Maintenance table elements
+  const maintSectionEl = document.getElementById("maint-section");
+  const maintBodyEl = document.getElementById("maint-body");
+  const maintToggleBtn = document.getElementById("maint-toggle-btn");
+  const maintHeaderSummaryEl = document.getElementById("maint-header-summary");
   const maintTbody = document.getElementById("maint-tbody");
   const maintTotalRateEl = document.getElementById("maint-total-rate");
   const resetMaintBtn = document.getElementById("reset-maint-btn");
@@ -108,7 +124,10 @@
   const statMaintCostEl = document.getElementById("stat-maint-cost");
   const statTotalCostEl = document.getElementById("stat-total-cost");
   const statAllInKmEl = document.getElementById("stat-allin-km");
+  const statGasBarEl = document.getElementById("stat-gas-bar");
+  const statMaintBarEl = document.getElementById("stat-maint-bar");
 
+  const filterButtons = document.querySelectorAll(".filter-chip");
   const exportCsvBtn = document.getElementById("export-csv-btn");
   const clearAllBtn = document.getElementById("clear-all-btn");
   const emptyStateEl = document.getElementById("empty-state");
@@ -126,6 +145,8 @@
   let maintItems = loadMaintItems();
   let editingId = null;
   let attachedRoute = null;
+  let activeFilter = "all";
+  let toastTimer = null;
 
   // Live tracker state
   let trackingState = null;
@@ -153,7 +174,10 @@
     }
     return saved.map((item, idx) => ({
       ...DEFAULT_MAINT_ITEMS[idx],
-      intervalKm: Number(item.intervalKm) > 0 ? Number(item.intervalKm) : DEFAULT_MAINT_ITEMS[idx].intervalKm,
+      intervalKm:
+        Number(item.intervalKm) > 0
+          ? Number(item.intervalKm)
+          : DEFAULT_MAINT_ITEMS[idx].intervalKm,
       cost: Number(item.cost) >= 0 ? Number(item.cost) : DEFAULT_MAINT_ITEMS[idx].cost,
     }));
   }
@@ -168,6 +192,31 @@
     } catch {
       // Ignore storage write failures
     }
+  }
+
+  function showToast(message) {
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastEl.textContent = message;
+    toastEl.hidden = false;
+    toastTimer = window.setTimeout(() => {
+      toastEl.hidden = true;
+    }, 2800);
+  }
+
+  function setActiveTab(tabName) {
+    gridLayout.dataset.activeTab = tabName;
+    tabButtons.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tab === tabName);
+    });
+    if (tabName === "track" && liveMap) {
+      setTimeout(() => liveMap && liveMap.invalidateSize(), 60);
+    }
+  }
+
+  function setMaintExpanded(expanded) {
+    maintBodyEl.classList.toggle("collapsed", !expanded);
+    maintToggleBtn.setAttribute("aria-expanded", String(expanded));
+    maintToggleBtn.textContent = expanded ? "Hide" : "Customize";
   }
 
   function computeMaintWearRate(items) {
@@ -201,7 +250,9 @@
   function syncHeaderWearRate() {
     const rate = Number.parseFloat(maintRateInput.value);
     const displayRate = Number.isFinite(rate) && rate >= 0 ? rate : 0;
-    headerWearRateEl.textContent = `${formatPeso(displayRate)}/km`;
+    const text = `${formatPeso(displayRate)}/km`;
+    headerWearRateEl.textContent = text;
+    maintHeaderSummaryEl.textContent = `${formatPeso(displayRate)} / km`;
   }
 
   function formatNumber(value, decimals) {
@@ -307,6 +358,20 @@
     attachedBannerEl.hidden = false;
   }
 
+  function updateSplitBar(gasVal, maintVal, gasBarEl, maintBarEl) {
+    const total = gasVal + maintVal;
+    if (!(total > 0)) {
+      gasBarEl.style.width = "50%";
+      maintBarEl.style.width = "50%";
+      return { gasPct: 0, maintPct: 0 };
+    }
+    const gasPct = Math.round((gasVal / total) * 100);
+    const maintPct = 100 - gasPct;
+    gasBarEl.style.width = `${gasPct}%`;
+    maintBarEl.style.width = `${maintPct}%`;
+    return { gasPct, maintPct };
+  }
+
   function updatePreview() {
     const avgKml = Number.parseFloat(avgKmlInput.value);
     const distanceKm = Number.parseFloat(distanceInput.value);
@@ -326,6 +391,7 @@
       previewMaintCostEl.textContent = "--";
       previewTotalCostEl.textContent = "--";
       previewAllInKmEl.textContent = "All-in: -- / km";
+      previewSplitWrap.hidden = true;
       return;
     }
 
@@ -344,11 +410,21 @@
       previewGasKmEl.textContent = `${formatPeso(result.gasPerKm)} / km`;
       previewTotalCostEl.textContent = formatPeso(result.totalCost);
       previewAllInKmEl.textContent = `All-in: ${formatPeso(result.allInPerKm)} / km`;
+      const split = updateSplitBar(
+        result.gasCost,
+        result.maintCost,
+        previewGasBar,
+        previewMaintBar
+      );
+      previewGasPct.textContent = `Gas ${split.gasPct}%`;
+      previewMaintPct.textContent = `Maint. ${split.maintPct}%`;
+      previewSplitWrap.hidden = false;
     } else {
       previewGasCostEl.textContent = "--";
       previewGasKmEl.textContent = "Enter Gas Price / L";
       previewTotalCostEl.textContent = "--";
       previewAllInKmEl.textContent = "All-in: -- / km";
+      previewSplitWrap.hidden = true;
     }
   }
 
@@ -517,7 +593,7 @@
       livePolyline = window.L.polyline([], {
         color: "#e11d48",
         weight: 4,
-        opacity: 0.9,
+        opacity: 0.95,
       }).addTo(liveMap);
     }
 
@@ -848,11 +924,12 @@
 
     startTrackBtn.disabled = false;
     setTrackerStatus("idle");
-    setTrackerNotice(
+    const msg =
       costs.litersUsed !== null
-        ? "GPS route, fuel, and maintenance allocation saved to Drive History!"
-        : "GPS route saved to Drive History! Click 'Add km/L' on the trip to compute fuel & total operating cost."
-    );
+        ? "GPS route and operating costs saved to History!"
+        : "GPS route saved to History! Tap 'Add km/L' anytime.";
+    setTrackerNotice(msg);
+    showToast("GPS route saved to History");
   }
 
   function renderStats() {
@@ -884,6 +961,8 @@
 
     statDistanceEl.textContent = `${formatNumber(totals.distance, 2)} km`;
     statCountEl.textContent = `${trips.length} trip${trips.length === 1 ? "" : "s"} logged`;
+    tabHistoryCountEl.textContent = String(trips.length);
+
     statLitersEl.textContent = `${formatNumber(totals.liters, 2)} L`;
     statAvgEl.textContent = `${formatNumber(overallAvg, 1)} km/L overall`;
     statGasCostEl.textContent = formatPeso(totals.gasCost);
@@ -891,6 +970,8 @@
     statMaintCostEl.textContent = formatPeso(totals.maintCost);
     statTotalCostEl.textContent = formatPeso(trueOperatingTotal);
     statAllInKmEl.textContent = `All-in: ${formatPeso(allInPerKm)} / km`;
+
+    updateSplitBar(totals.gasCost, totals.maintCost, statGasBarEl, statMaintBarEl);
   }
 
   function formatPlacesSummary(places) {
@@ -905,20 +986,53 @@
     return `${first} -> ${last}`;
   }
 
+  function getFilteredTrips() {
+    const sorted = sortTripsNewestFirst(trips);
+    if (activeFilter === "gps") {
+      return sorted.filter((t) => Boolean(t.route?.points?.length));
+    }
+    if (activeFilter === "pending") {
+      return sorted.filter((t) => t.avgKml === null);
+    }
+    return sorted;
+  }
+
+  function getEfficiencyClass(avgKml) {
+    if (avgKml === null || !Number.isFinite(avgKml)) return "pending";
+    if (avgKml >= 14) return "good";
+    if (avgKml >= 10) return "mid";
+    return "low";
+  }
+
   function renderHistory() {
-    const hasTrips = trips.length > 0;
-    emptyStateEl.hidden = hasTrips;
-    tableWrapEl.hidden = !hasTrips;
-    exportCsvBtn.disabled = !hasTrips;
-    clearAllBtn.disabled = !hasTrips;
+    const hasAnyTrips = trips.length > 0;
+    const filtered = getFilteredTrips();
+    const hasFilteredTrips = filtered.length > 0;
+
+    exportCsvBtn.disabled = !hasAnyTrips;
+    clearAllBtn.disabled = !hasAnyTrips;
+
+    if (!hasAnyTrips) {
+      emptyStateEl.querySelector("p").textContent = "No drives logged yet.";
+      emptyStateEl.querySelector("span").textContent =
+        "Use the live GPS tracker or enter your drive details to record your first Raize trip.";
+    } else if (!hasFilteredTrips) {
+      emptyStateEl.querySelector("p").textContent = "No matching drives.";
+      emptyStateEl.querySelector("span").textContent =
+        "Try switching the filter back to All.";
+    }
+
+    emptyStateEl.hidden = hasFilteredTrips;
+    tableWrapEl.hidden = !hasFilteredTrips;
 
     tripTbody.replaceChildren();
-    if (!hasTrips) return;
+    if (!hasFilteredTrips) return;
 
-    const sorted = sortTripsNewestFirst(trips);
-    for (const trip of sorted) {
+    for (const trip of filtered) {
       const tr = document.createElement("tr");
-      const hasRoute = Boolean(trip.route && Array.isArray(trip.route.points) && trip.route.points.length > 0);
+      const hasRoute = Boolean(
+        trip.route && Array.isArray(trip.route.points) && trip.route.points.length > 0
+      );
       const maintCost =
         trip.maintCost !== undefined && trip.maintCost !== null && Number.isFinite(trip.maintCost)
           ? trip.maintCost
@@ -967,20 +1081,27 @@
 
       // Avg km/L
       const tdAvg = document.createElement("td");
-      tdAvg.textContent =
+      tdAvg.dataset.label = "Efficiency";
+      const effBadge = document.createElement("span");
+      effBadge.className = `eff-badge ${getEfficiencyClass(trip.avgKml)}`;
+      effBadge.textContent =
         trip.avgKml !== null ? `${formatNumber(trip.avgKml, 1)} km/L` : "Pending";
+      tdAvg.append(effBadge);
 
       // Distance
       const tdDist = document.createElement("td");
+      tdDist.dataset.label = "Distance";
       tdDist.textContent = `${formatNumber(trip.distanceKm, 2)} km`;
 
       // Fuel Used
       const tdFuel = document.createElement("td");
+      tdFuel.dataset.label = "Fuel";
       tdFuel.textContent =
         trip.litersUsed !== null ? `${formatNumber(trip.litersUsed, 3)} L` : "—";
 
       // Gas Cost
       const tdGasCost = document.createElement("td");
+      tdGasCost.dataset.label = "Gas Cost";
       if (trip.cost !== null && Number.isFinite(trip.cost)) {
         const main = document.createElement("span");
         main.className = "cell-main";
@@ -997,6 +1118,7 @@
 
       // Maintenance
       const tdMaint = document.createElement("td");
+      tdMaint.dataset.label = "Maintenance";
       if (maintCost !== null) {
         const main = document.createElement("span");
         main.className = "cell-main";
@@ -1011,6 +1133,7 @@
 
       // Total Operating Cost
       const tdTotal = document.createElement("td");
+      tdTotal.dataset.label = "True Total";
       if (trip.cost !== null && Number.isFinite(trip.cost)) {
         const total = trip.totalCost ?? trip.cost + (maintCost ?? 0);
         const allIn =
@@ -1129,7 +1252,7 @@
     const polyline = window.L.polyline(latLngs, {
       color: "#e11d48",
       weight: 5,
-      opacity: 0.92,
+      opacity: 0.95,
     }).addTo(historyMap);
 
     for (const place of places) {
@@ -1212,6 +1335,7 @@
     resetBtn.textContent = "Cancel Edit";
     clearError();
     updatePreview();
+    setActiveTab("track");
     avgKmlInput.focus();
   }
 
@@ -1222,6 +1346,7 @@
     }
     saveTrips();
     renderAll();
+    showToast("Trip deleted");
   }
 
   function escapeCsvCell(value) {
@@ -1255,9 +1380,11 @@
     const rows = sortTripsNewestFirst(trips).map((t) => {
       const maintCost = t.maintCost ?? 0;
       const maintRate = t.maintRate ?? 0;
-      const gasPerKm = t.gasPerKm ?? (t.cost !== null && t.distanceKm > 0 ? t.cost / t.distanceKm : null);
+      const gasPerKm =
+        t.gasPerKm ?? (t.cost !== null && t.distanceKm > 0 ? t.cost / t.distanceKm : null);
       const totalCost = t.totalCost ?? (t.cost !== null ? t.cost + maintCost : null);
-      const allIn = t.allInPerKm ?? (totalCost !== null && t.distanceKm > 0 ? totalCost / t.distanceKm : null);
+      const allIn =
+        t.allInPerKm ?? (totalCost !== null && t.distanceKm > 0 ? totalCost / t.distanceKm : null);
       return [
         t.date,
         t.time,
@@ -1334,6 +1461,7 @@
       return;
     }
 
+    const wasEditing = Boolean(editingId);
     const costs = computeOperatingCosts(distanceKm, avgKml, fuelPrice, maintRate);
     const tripRecord = {
       id: editingId || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
@@ -1353,7 +1481,7 @@
       route: attachedRoute || undefined,
     };
 
-    if (editingId) {
+    if (wasEditing) {
       trips = trips.map((item) => (item.id === editingId ? tripRecord : item));
     } else {
       trips.push(tripRecord);
@@ -1369,6 +1497,7 @@
     saveTrips();
     renderAll();
     resetFormToNew({ keepDefaults: true });
+    showToast(wasEditing ? "Trip updated" : "Trip saved to History");
   });
 
   [avgKmlInput, distanceInput, priceInput, maintRateInput].forEach((inputEl) => {
@@ -1388,10 +1517,43 @@
     });
   });
 
+  tabButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setActiveTab(btn.dataset.tab);
+    });
+  });
+
+  headerWearBtn.addEventListener("click", () => {
+    if (window.matchMedia("(max-width: 1020px)").matches) {
+      setActiveTab("maint");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      const isCollapsed = maintBodyEl.classList.contains("collapsed");
+      setMaintExpanded(isCollapsed);
+      if (isCollapsed) {
+        maintSectionEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+  });
+
+  maintToggleBtn.addEventListener("click", () => {
+    const isCollapsed = maintBodyEl.classList.contains("collapsed");
+    setMaintExpanded(isCollapsed);
+  });
+
+  filterButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeFilter = btn.dataset.filter;
+      filterButtons.forEach((b) => b.classList.toggle("active", b === btn));
+      renderHistory();
+    });
+  });
+
   resetMaintBtn.addEventListener("click", () => {
     maintItems = DEFAULT_MAINT_ITEMS.map((item) => ({ ...item }));
     renderMaintTable();
     syncWearRateFromTable();
+    showToast("Maintenance defaults restored (₱1.60/km)");
   });
 
   startTrackBtn.addEventListener("click", startTracking);
@@ -1412,6 +1574,7 @@
       saveTrips();
       resetFormToNew({ keepDefaults: true });
       renderAll();
+      showToast("All trips cleared");
     }
   });
 
