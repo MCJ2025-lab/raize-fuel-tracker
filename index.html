@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>Toyota Raize — Fuel &amp; Route Tracker</title>
+  <title>Toyota Raize — Fuel, Maintenance &amp; Route Tracker</title>
   <link
     rel="stylesheet"
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -18,13 +18,18 @@
       <div class="brand">
         <div class="brand-badge" aria-hidden="true">RZ</div>
         <div>
-          <h1>Toyota Raize Fuel &amp; Route Tracker</h1>
-          <p class="subtitle">Log your drives, fuel efficiency, and GPS routes</p>
+          <h1>Toyota Raize Fuel &amp; Operating Cost Tracker</h1>
+          <p class="subtitle">Track gas, PH maintenance wear rate, and GPS routes</p>
         </div>
       </div>
-      <div class="tank-pill" title="Toyota Raize standard fuel tank capacity">
-        <span class="dot" aria-hidden="true"></span>
-        <span>36 L Tank Ref</span>
+      <div class="topbar-pills">
+        <div class="tank-pill" title="Toyota Raize standard fuel tank capacity">
+          <span class="dot" aria-hidden="true"></span>
+          <span>36 L Tank</span>
+        </div>
+        <div class="tank-pill" id="header-wear-pill" title="Active maintenance allocation per km">
+          <span>Wear Rate: <strong id="header-wear-rate">₱1.60/km</strong></span>
+        </div>
       </div>
     </header>
 
@@ -75,7 +80,7 @@
           <p id="tracker-notice" class="tracker-notice" hidden></p>
         </section>
 
-        <!-- Trip Input & Live Fuel Preview -->
+        <!-- Trip Input & Live Operating Cost Preview -->
         <section class="card form-card" aria-labelledby="form-heading">
           <div class="card-header">
             <h2 id="form-heading">Log a Drive</h2>
@@ -115,7 +120,7 @@
                     name="avgKml"
                     step="0.1"
                     min="0.1"
-                    placeholder="e.g. 14.5"
+                    placeholder="e.g. 9.5"
                     inputmode="decimal"
                     required
                   />
@@ -130,9 +135,9 @@
                     type="number"
                     id="distance-km"
                     name="distanceKm"
-                    step="0.1"
-                    min="0.1"
-                    placeholder="e.g. 42.8"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="e.g. 9.66"
                     inputmode="decimal"
                     required
                   />
@@ -144,7 +149,7 @@
             <div class="form-row two-col">
               <div class="field">
                 <label for="fuel-price">
-                  Fuel Price / L <span class="optional">(optional)</span>
+                  Gas Price / L <span class="optional">(optional)</span>
                 </label>
                 <div class="input-unit">
                   <input
@@ -156,10 +161,30 @@
                     placeholder="e.g. 62.50"
                     inputmode="decimal"
                   />
-                  <span class="unit">/ L</span>
+                  <span class="unit">₱ / L</span>
                 </div>
               </div>
 
+              <div class="field">
+                <label for="maint-rate">
+                  Maintenance Rate
+                </label>
+                <div class="input-unit">
+                  <input
+                    type="number"
+                    id="maint-rate"
+                    name="maintRate"
+                    step="0.01"
+                    min="0"
+                    value="1.60"
+                    inputmode="decimal"
+                  />
+                  <span class="unit">₱ / km</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
               <div class="field">
                 <label for="trip-note">
                   Trip Note <span class="optional">(optional)</span>
@@ -169,24 +194,32 @@
                   id="trip-note"
                   name="note"
                   maxlength="60"
-                  placeholder="e.g. City traffic / Highway"
+                  placeholder="e.g. Heavy traffic / Highway"
                 />
               </div>
             </div>
 
-            <!-- Live Calculation Preview -->
+            <!-- Live Gas & Maintenance Calculation Preview -->
             <div class="preview-box" aria-live="polite">
               <div class="preview-item">
-                <span class="preview-label">Estimated Fuel Used</span>
+                <span class="preview-label">Fuel Consumed</span>
                 <strong id="preview-liters" class="preview-value">-- L</strong>
+                <span id="preview-tank" class="preview-sub">-- % of 36 L</span>
               </div>
               <div class="preview-item">
-                <span class="preview-label">Tank Used (36 L)</span>
-                <strong id="preview-tank" class="preview-value">-- %</strong>
+                <span class="preview-label">Gas Cost</span>
+                <strong id="preview-gas-cost" class="preview-value">--</strong>
+                <span id="preview-gas-km" class="preview-sub">-- / km</span>
               </div>
               <div class="preview-item">
-                <span class="preview-label">Estimated Cost</span>
-                <strong id="preview-cost" class="preview-value">--</strong>
+                <span class="preview-label">Maintenance</span>
+                <strong id="preview-maint-cost" class="preview-value">--</strong>
+                <span id="preview-maint-rate" class="preview-sub">₱1.60 / km</span>
+              </div>
+              <div class="preview-item highlight">
+                <span class="preview-label">True Operating Cost</span>
+                <strong id="preview-total-cost" class="preview-value">--</strong>
+                <span id="preview-allin-km" class="preview-sub">All-in: -- / km</span>
               </div>
             </div>
 
@@ -200,24 +233,33 @@
         </section>
       </div>
 
-      <!-- Right Column: Summary Stats & Trip Log -->
+      <!-- Right Column: Summary Stats, Drive History, and Maintenance Breakdown -->
       <section class="stack">
         <div class="stats-grid" aria-label="Overall Trip Statistics">
           <div class="stat-card">
             <span class="stat-label">Total Distance</span>
             <strong id="stat-distance" class="stat-value">0.0 km</strong>
+            <span id="stat-count" class="stat-sub">0 trips logged</span>
           </div>
           <div class="stat-card">
-            <span class="stat-label">Total Fuel Used</span>
+            <span class="stat-label">Fuel &amp; Avg</span>
             <strong id="stat-liters" class="stat-value">0.00 L</strong>
+            <span id="stat-avg" class="stat-sub">0.0 km/L overall</span>
           </div>
           <div class="stat-card">
-            <span class="stat-label">Overall Avg</span>
-            <strong id="stat-avg" class="stat-value">0.0 km/L</strong>
+            <span class="stat-label">Gas Spent</span>
+            <strong id="stat-gas-cost" class="stat-value">₱0.00</strong>
+            <span id="stat-gas-km" class="stat-sub">₱0.00 / km</span>
           </div>
           <div class="stat-card">
-            <span class="stat-label">Logged Trips</span>
-            <strong id="stat-count" class="stat-value">0</strong>
+            <span class="stat-label">Maintenance</span>
+            <strong id="stat-maint-cost" class="stat-value">₱0.00</strong>
+            <span class="stat-sub">Wear &amp; tear reserve</span>
+          </div>
+          <div class="stat-card stat-card-accent">
+            <span class="stat-label">True Operating Cost</span>
+            <strong id="stat-total-cost" class="stat-value">₱0.00</strong>
+            <span id="stat-allin-km" class="stat-sub">All-in: ₱0.00 / km</span>
           </div>
         </div>
 
@@ -225,7 +267,7 @@
           <div class="card-header">
             <div>
               <h2 id="history-heading">Drive History</h2>
-              <p class="card-sub">Saved trips and GPS-tracked routes</p>
+              <p class="card-sub">Saved trips, GPS routes, and operating costs</p>
             </div>
             <div class="history-actions">
               <button type="button" id="export-csv-btn" class="btn-ghost" disabled>
@@ -249,12 +291,49 @@
                   <th>Date &amp; Time</th>
                   <th>Avg (km/L)</th>
                   <th>Distance</th>
-                  <th>Fuel Used</th>
-                  <th>Cost</th>
+                  <th>Fuel</th>
+                  <th>Gas Cost</th>
+                  <th>Maint.</th>
+                  <th>Total Cost</th>
                   <th><span class="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody id="trip-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Raize Maintenance Wear Rate Calculator -->
+        <section class="card maint-card" aria-labelledby="maint-heading">
+          <div class="card-header">
+            <div>
+              <h2 id="maint-heading">Raize Maintenance Wear Rate (PH Estimate)</h2>
+              <p class="card-sub">
+                Edit intervals or costs to customize your per-km allocation (synced with Drive Log)
+              </p>
+            </div>
+            <button type="button" id="reset-maint-btn" class="btn-ghost">
+              Reset Defaults
+            </button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="maint-table">
+              <thead>
+                <tr>
+                  <th>Part / Service</th>
+                  <th>Interval (km)</th>
+                  <th>Est. Cost (₱)</th>
+                  <th>Cost / km</th>
+                </tr>
+              </thead>
+              <tbody id="maint-tbody"></tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="3"><strong>Total Wear Rate</strong></td>
+                  <td><strong id="maint-total-rate">₱1.60 / km</strong></td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         </section>

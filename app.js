@@ -1,12 +1,59 @@
 (() => {
   const STORAGE_KEY = "raize_fuel_trips_v1";
   const LAST_PRICE_KEY = "raize_last_fuel_price_v1";
+  const LAST_MAINT_RATE_KEY = "raize_last_maint_rate_v1";
+  const MAINT_ITEMS_KEY = "raize_maint_items_v1";
   const RAIZE_TANK_LITERS = 36;
   const MAX_ACCEPTABLE_ACCURACY_M = 60;
-  const MIN_STEP_KM = 0.008; // 8 m jitter filter
-  const STOP_RADIUS_KM = 0.035; // 35 m radius for stop detection
-  const STOP_DWELL_MS = 60000; // 1 minute stationary = stop
+  const MIN_STEP_KM = 0.008;
+  const STOP_RADIUS_KM = 0.035;
+  const STOP_DWELL_MS = 60000;
   const MAX_STORED_POINTS = 1500;
+
+  const DEFAULT_MAINT_ITEMS = [
+    {
+      id: "oil-pms",
+      name: "Oil Change & Filters (PMS)",
+      note: "Full synthetic + filter + labor",
+      intervalKm: 10000,
+      cost: 4500,
+    },
+    {
+      id: "tires",
+      name: "Tires (Set of 4)",
+      note: "Yokohama / Dunlop / Bridgestone",
+      intervalKm: 45000,
+      cost: 20000,
+    },
+    {
+      id: "brakes",
+      name: "Brake Pads & Cleaning",
+      note: "Front pads + labor + rotor check",
+      intervalKm: 35000,
+      cost: 4000,
+    },
+    {
+      id: "battery-plugs",
+      name: "Battery & Spark Plugs",
+      note: "Battery (~2.5 yrs) + Iridium plugs",
+      intervalKm: 30000,
+      cost: 6000,
+    },
+    {
+      id: "fluids",
+      name: "Major Fluids (CVT, Coolant)",
+      note: "Replaced at 40,000 km & 80,000 km",
+      intervalKm: 40000,
+      cost: 6000,
+    },
+    {
+      id: "suspension",
+      name: "Suspension & Alignment",
+      note: "Alignment every 10k km + bushings/shocks",
+      intervalKm: 25000,
+      cost: 6000,
+    },
+  ];
 
   // Form elements
   const form = document.getElementById("trip-form");
@@ -15,10 +62,18 @@
   const avgKmlInput = document.getElementById("avg-kml");
   const distanceInput = document.getElementById("distance-km");
   const priceInput = document.getElementById("fuel-price");
+  const maintRateInput = document.getElementById("maint-rate");
   const noteInput = document.getElementById("trip-note");
+
   const previewLitersEl = document.getElementById("preview-liters");
   const previewTankEl = document.getElementById("preview-tank");
-  const previewCostEl = document.getElementById("preview-cost");
+  const previewGasCostEl = document.getElementById("preview-gas-cost");
+  const previewGasKmEl = document.getElementById("preview-gas-km");
+  const previewMaintCostEl = document.getElementById("preview-maint-cost");
+  const previewMaintRateEl = document.getElementById("preview-maint-rate");
+  const previewTotalCostEl = document.getElementById("preview-total-cost");
+  const previewAllInKmEl = document.getElementById("preview-allin-km");
+
   const formErrorEl = document.getElementById("form-error");
   const submitBtn = document.getElementById("submit-btn");
   const setNowBtn = document.getElementById("set-now-btn");
@@ -26,6 +81,12 @@
   const attachedBannerEl = document.getElementById("attached-route-banner");
   const attachedSummaryEl = document.getElementById("attached-route-summary");
   const clearAttachedBtn = document.getElementById("clear-attached-btn");
+
+  // Header & Maintenance table elements
+  const headerWearRateEl = document.getElementById("header-wear-rate");
+  const maintTbody = document.getElementById("maint-tbody");
+  const maintTotalRateEl = document.getElementById("maint-total-rate");
+  const resetMaintBtn = document.getElementById("reset-maint-btn");
 
   // Tracker elements
   const startTrackBtn = document.getElementById("start-track-btn");
@@ -39,9 +100,15 @@
 
   // History & stats elements
   const statDistanceEl = document.getElementById("stat-distance");
+  const statCountEl = document.getElementById("stat-count");
   const statLitersEl = document.getElementById("stat-liters");
   const statAvgEl = document.getElementById("stat-avg");
-  const statCountEl = document.getElementById("stat-count");
+  const statGasCostEl = document.getElementById("stat-gas-cost");
+  const statGasKmEl = document.getElementById("stat-gas-km");
+  const statMaintCostEl = document.getElementById("stat-maint-cost");
+  const statTotalCostEl = document.getElementById("stat-total-cost");
+  const statAllInKmEl = document.getElementById("stat-allin-km");
+
   const exportCsvBtn = document.getElementById("export-csv-btn");
   const clearAllBtn = document.getElementById("clear-all-btn");
   const emptyStateEl = document.getElementById("empty-state");
@@ -55,7 +122,8 @@
   const modalPlacesListEl = document.getElementById("modal-places-list");
   const closeModalBtn = document.getElementById("close-modal-btn");
 
-  let trips = loadTrips();
+  let trips = loadJsonArray(STORAGE_KEY, []);
+  let maintItems = loadMaintItems();
   let editingId = null;
   let attachedRoute = null;
 
@@ -67,30 +135,84 @@
   let liveCurrentMarker = null;
   let historyMap = null;
 
-  function loadTrips() {
+  function loadJsonArray(key, fallback) {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return [];
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
+      return Array.isArray(parsed) ? parsed : fallback;
     } catch {
-      return [];
+      return fallback;
     }
+  }
+
+  function loadMaintItems() {
+    const saved = loadJsonArray(MAINT_ITEMS_KEY, null);
+    if (!saved || saved.length !== DEFAULT_MAINT_ITEMS.length) {
+      return DEFAULT_MAINT_ITEMS.map((item) => ({ ...item }));
+    }
+    return saved.map((item, idx) => ({
+      ...DEFAULT_MAINT_ITEMS[idx],
+      intervalKm: Number(item.intervalKm) > 0 ? Number(item.intervalKm) : DEFAULT_MAINT_ITEMS[idx].intervalKm,
+      cost: Number(item.cost) >= 0 ? Number(item.cost) : DEFAULT_MAINT_ITEMS[idx].cost,
+    }));
   }
 
   function saveTrips() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(trips));
   }
 
-  function loadLastPrice() {
+  function saveMaintItems() {
     try {
-      const saved = localStorage.getItem(LAST_PRICE_KEY);
-      if (saved !== null && saved !== "" && Number(saved) >= 0) {
-        priceInput.value = saved;
+      localStorage.setItem(MAINT_ITEMS_KEY, JSON.stringify(maintItems));
+    } catch {
+      // Ignore storage write failures
+    }
+  }
+
+  function computeMaintWearRate(items) {
+    const sum = items.reduce((acc, item) => {
+      if (item.intervalKm > 0 && item.cost >= 0) {
+        return acc + item.cost / item.intervalKm;
+      }
+      return acc;
+    }, 0);
+    return Number(sum.toFixed(2));
+  }
+
+  function loadSavedInputs() {
+    try {
+      const savedPrice = localStorage.getItem(LAST_PRICE_KEY);
+      if (savedPrice !== null && savedPrice !== "" && Number(savedPrice) >= 0) {
+        priceInput.value = savedPrice;
+      }
+      const savedRate = localStorage.getItem(LAST_MAINT_RATE_KEY);
+      if (savedRate !== null && savedRate !== "" && Number(savedRate) >= 0) {
+        maintRateInput.value = Number(savedRate).toFixed(2);
+      } else {
+        maintRateInput.value = computeMaintWearRate(maintItems).toFixed(2);
       }
     } catch {
-      // Ignore storage read failures
+      maintRateInput.value = computeMaintWearRate(maintItems).toFixed(2);
     }
+    syncHeaderWearRate();
+  }
+
+  function syncHeaderWearRate() {
+    const rate = Number.parseFloat(maintRateInput.value);
+    const displayRate = Number.isFinite(rate) && rate >= 0 ? rate : 0;
+    headerWearRateEl.textContent = `${formatPeso(displayRate)}/km`;
+  }
+
+  function formatNumber(value, decimals) {
+    return value.toLocaleString(undefined, {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+  }
+
+  function formatPeso(value, decimals = 2) {
+    return `₱${formatNumber(value, decimals)}`;
   }
 
   function formatDateInput(dateObj) {
@@ -112,14 +234,32 @@
     timeInput.value = formatTimeInput(now);
   }
 
-  function computeFuel(distanceKm, avgKml, fuelPrice) {
-    if (!(distanceKm > 0) || !(avgKml > 0)) {
-      return null;
-    }
-    const litersUsed = distanceKm / avgKml;
-    const tankPercent = (litersUsed / RAIZE_TANK_LITERS) * 100;
-    const cost = fuelPrice > 0 ? litersUsed * fuelPrice : null;
-    return { litersUsed, tankPercent, cost };
+  function computeOperatingCosts(distanceKm, avgKml, fuelPrice, maintRate) {
+    const hasDist = Number.isFinite(distanceKm) && distanceKm > 0;
+    const hasAvg = Number.isFinite(avgKml) && avgKml > 0;
+    const hasPrice = Number.isFinite(fuelPrice) && fuelPrice > 0;
+    const safeMaintRate = Number.isFinite(maintRate) && maintRate >= 0 ? maintRate : 0;
+
+    if (!hasDist) return null;
+
+    const maintCost = distanceKm * safeMaintRate;
+    const litersUsed = hasAvg ? distanceKm / avgKml : null;
+    const tankPercent = litersUsed !== null ? (litersUsed / RAIZE_TANK_LITERS) * 100 : null;
+    const gasCost = litersUsed !== null && hasPrice ? litersUsed * fuelPrice : null;
+    const gasPerKm = hasAvg && hasPrice ? fuelPrice / avgKml : null;
+    const totalCost = gasCost !== null ? gasCost + maintCost : null;
+    const allInPerKm = gasPerKm !== null ? gasPerKm + safeMaintRate : null;
+
+    return {
+      litersUsed,
+      tankPercent,
+      gasCost,
+      gasPerKm,
+      maintRate: safeMaintRate,
+      maintCost,
+      totalCost,
+      allInPerKm,
+    };
   }
 
   function haversineKm(lat1, lng1, lat2, lng2) {
@@ -171,25 +311,122 @@
     const avgKml = Number.parseFloat(avgKmlInput.value);
     const distanceKm = Number.parseFloat(distanceInput.value);
     const fuelPrice = Number.parseFloat(priceInput.value);
+    const maintRate = Number.parseFloat(maintRateInput.value);
 
-    const result = computeFuel(distanceKm, avgKml, Number.isFinite(fuelPrice) ? fuelPrice : 0);
+    const safeRate = Number.isFinite(maintRate) && maintRate >= 0 ? maintRate : 0;
+    previewMaintRateEl.textContent = `${formatPeso(safeRate)} / km`;
+    syncHeaderWearRate();
+
+    const result = computeOperatingCosts(distanceKm, avgKml, fuelPrice, safeRate);
     if (!result) {
       previewLitersEl.textContent = "-- L";
-      previewTankEl.textContent = "-- %";
-      previewCostEl.textContent = "--";
+      previewTankEl.textContent = "-- % of 36 L";
+      previewGasCostEl.textContent = "--";
+      previewGasKmEl.textContent = "-- / km";
+      previewMaintCostEl.textContent = "--";
+      previewTotalCostEl.textContent = "--";
+      previewAllInKmEl.textContent = "All-in: -- / km";
       return;
     }
 
-    previewLitersEl.textContent = `${result.litersUsed.toFixed(2)} L`;
-    previewTankEl.textContent = `${result.tankPercent.toFixed(1)} %`;
-    previewCostEl.textContent = result.cost !== null ? formatNumber(result.cost, 2) : "--";
+    previewMaintCostEl.textContent = formatPeso(result.maintCost);
+
+    if (result.litersUsed !== null) {
+      previewLitersEl.textContent = `${result.litersUsed.toFixed(3)} L`;
+      previewTankEl.textContent = `${result.tankPercent.toFixed(1)} % of 36 L`;
+    } else {
+      previewLitersEl.textContent = "-- L";
+      previewTankEl.textContent = "-- % of 36 L";
+    }
+
+    if (result.gasCost !== null) {
+      previewGasCostEl.textContent = formatPeso(result.gasCost);
+      previewGasKmEl.textContent = `${formatPeso(result.gasPerKm)} / km`;
+      previewTotalCostEl.textContent = formatPeso(result.totalCost);
+      previewAllInKmEl.textContent = `All-in: ${formatPeso(result.allInPerKm)} / km`;
+    } else {
+      previewGasCostEl.textContent = "--";
+      previewGasKmEl.textContent = "Enter Gas Price / L";
+      previewTotalCostEl.textContent = "--";
+      previewAllInKmEl.textContent = "All-in: -- / km";
+    }
   }
 
-  function formatNumber(value, decimals) {
-    return value.toLocaleString(undefined, {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
-    });
+  function renderMaintTable() {
+    maintTbody.replaceChildren();
+
+    for (const item of maintItems) {
+      const tr = document.createElement("tr");
+
+      const tdName = document.createElement("td");
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "maint-name";
+      nameSpan.textContent = item.name;
+      const noteSpan = document.createElement("span");
+      noteSpan.className = "maint-note";
+      noteSpan.textContent = item.note;
+      tdName.append(nameSpan, noteSpan);
+
+      const tdInterval = document.createElement("td");
+      const intervalInput = document.createElement("input");
+      intervalInput.type = "number";
+      intervalInput.className = "maint-input";
+      intervalInput.min = "500";
+      intervalInput.step = "500";
+      intervalInput.value = String(item.intervalKm);
+      intervalInput.setAttribute("aria-label", `${item.name} interval in km`);
+
+      const tdCost = document.createElement("td");
+      const costInput = document.createElement("input");
+      costInput.type = "number";
+      costInput.className = "maint-input";
+      costInput.min = "0";
+      costInput.step = "50";
+      costInput.value = String(item.cost);
+      costInput.setAttribute("aria-label", `${item.name} cost in pesos`);
+
+      const tdRate = document.createElement("td");
+      const itemRate = item.intervalKm > 0 ? item.cost / item.intervalKm : 0;
+      tdRate.textContent = `${formatPeso(itemRate)} / km`;
+
+      const handleEdit = () => {
+        const nextInterval = Number.parseFloat(intervalInput.value);
+        const nextCost = Number.parseFloat(costInput.value);
+        if (Number.isFinite(nextInterval) && nextInterval > 0) {
+          item.intervalKm = nextInterval;
+        }
+        if (Number.isFinite(nextCost) && nextCost >= 0) {
+          item.cost = nextCost;
+        }
+        const rowRate = item.intervalKm > 0 ? item.cost / item.intervalKm : 0;
+        tdRate.textContent = `${formatPeso(rowRate)} / km`;
+        syncWearRateFromTable();
+      };
+
+      intervalInput.addEventListener("input", handleEdit);
+      costInput.addEventListener("input", handleEdit);
+
+      tdInterval.append(intervalInput);
+      tdCost.append(costInput);
+      tr.append(tdName, tdInterval, tdCost, tdRate);
+      maintTbody.append(tr);
+    }
+
+    const totalRate = computeMaintWearRate(maintItems);
+    maintTotalRateEl.textContent = `${formatPeso(totalRate)} / km`;
+  }
+
+  function syncWearRateFromTable() {
+    saveMaintItems();
+    const totalRate = computeMaintWearRate(maintItems);
+    maintTotalRateEl.textContent = `${formatPeso(totalRate)} / km`;
+    maintRateInput.value = totalRate.toFixed(2);
+    try {
+      localStorage.setItem(LAST_MAINT_RATE_KEY, maintRateInput.value);
+    } catch {
+      // Ignore storage write failures
+    }
+    updatePreview();
   }
 
   function formatDuration(ms) {
@@ -246,9 +483,7 @@
     const tileUrl = useOsm
       ? "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
-    const tileAttr = useOsm
-      ? "&copy; OpenStreetMap contributors"
-      : "Tiles &copy; Esri";
+    const tileAttr = useOsm ? "&copy; OpenStreetMap contributors" : "Tiles &copy; Esri";
 
     const tiles = window.L.tileLayer(tileUrl, {
       maxZoom: 19,
@@ -436,7 +671,6 @@
       }
     }
 
-    // Detect stationary stops along the drive
     const anchor = trackingState.dwellAnchor;
     if (anchor) {
       const distFromAnchor = haversineKm(anchor.lat, anchor.lng, lat, lng);
@@ -531,7 +765,6 @@
     const places = [];
     for (let i = 0; i < candidates.length; i += 1) {
       const item = candidates[i];
-      // Look up up to 6 key places to stay polite to free geocoding endpoints
       const name =
         i < 6
           ? await reverseGeocode(item.lat, item.lng)
@@ -578,24 +811,29 @@
       Number(p.lng.toFixed(6)),
     ]);
 
-    const distanceKm = Math.max(finished.distanceKm, 0.01);
+    const distanceKm = Number(Math.max(finished.distanceKm, 0.01).toFixed(2));
     const avgKmlVal = Number.parseFloat(avgKmlInput.value);
     const rawPrice = priceInput.value.trim();
     const fuelPrice = rawPrice === "" ? 0 : Number.parseFloat(rawPrice);
-    const hasValidAvg = Number.isFinite(avgKmlVal) && avgKmlVal > 0;
-    const fuelResult = hasValidAvg
-      ? computeFuel(distanceKm, avgKmlVal, Number.isFinite(fuelPrice) && fuelPrice >= 0 ? fuelPrice : 0)
-      : null;
+    const rawRate = Number.parseFloat(maintRateInput.value);
+    const maintRate = Number.isFinite(rawRate) && rawRate >= 0 ? rawRate : 0;
+
+    const costs = computeOperatingCosts(distanceKm, avgKmlVal, fuelPrice, maintRate);
 
     const tripRecord = {
       id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
       date: finished.startDate,
       time: finished.startTime,
-      avgKml: hasValidAvg ? avgKmlVal : null,
-      distanceKm: Number(distanceKm.toFixed(2)),
-      litersUsed: fuelResult ? fuelResult.litersUsed : null,
+      avgKml: costs.litersUsed !== null ? avgKmlVal : null,
+      distanceKm,
+      litersUsed: costs.litersUsed,
       fuelPrice: Number.isFinite(fuelPrice) && fuelPrice > 0 ? fuelPrice : 0,
-      cost: fuelResult ? fuelResult.cost : null,
+      cost: costs.gasCost,
+      gasPerKm: costs.gasPerKm,
+      maintRate: costs.maintRate,
+      maintCost: costs.maintCost,
+      totalCost: costs.totalCost,
+      allInPerKm: costs.allInPerKm,
       note: noteInput.value.trim(),
       route: {
         points: storedPoints,
@@ -611,9 +849,9 @@
     startTrackBtn.disabled = false;
     setTrackerStatus("idle");
     setTrackerNotice(
-      hasValidAvg
-        ? "GPS route and fuel calculation saved to Drive History!"
-        : "GPS route saved to Drive History! Click 'Add km/L' on the trip whenever you want to compute fuel used."
+      costs.litersUsed !== null
+        ? "GPS route, fuel, and maintenance allocation saved to Drive History!"
+        : "GPS route saved to Drive History! Click 'Add km/L' on the trip to compute fuel & total operating cost."
     );
   }
 
@@ -625,17 +863,34 @@
           acc.fuelDistance += trip.distanceKm;
           acc.liters += trip.litersUsed;
         }
+        if (trip.cost !== null && Number.isFinite(trip.cost)) {
+          acc.gasCost += trip.cost;
+          acc.pricedDistance += trip.distanceKm;
+        }
+        const tripMaint =
+          trip.maintCost !== undefined && trip.maintCost !== null && Number.isFinite(trip.maintCost)
+            ? trip.maintCost
+            : 0;
+        acc.maintCost += tripMaint;
         return acc;
       },
-      { distance: 0, fuelDistance: 0, liters: 0 }
+      { distance: 0, fuelDistance: 0, liters: 0, gasCost: 0, pricedDistance: 0, maintCost: 0 }
     );
 
     const overallAvg = totals.liters > 0 ? totals.fuelDistance / totals.liters : 0;
+    const avgGasPerKm = totals.pricedDistance > 0 ? totals.gasCost / totals.pricedDistance : 0;
+    const trueOperatingTotal = totals.gasCost + totals.maintCost;
+    const allInPerKm = totals.distance > 0 ? trueOperatingTotal / totals.distance : 0;
 
-    statDistanceEl.textContent = `${formatNumber(totals.distance, 1)} km`;
+    statDistanceEl.textContent = `${formatNumber(totals.distance, 2)} km`;
+    statCountEl.textContent = `${trips.length} trip${trips.length === 1 ? "" : "s"} logged`;
     statLitersEl.textContent = `${formatNumber(totals.liters, 2)} L`;
-    statAvgEl.textContent = `${formatNumber(overallAvg, 1)} km/L`;
-    statCountEl.textContent = String(trips.length);
+    statAvgEl.textContent = `${formatNumber(overallAvg, 1)} km/L overall`;
+    statGasCostEl.textContent = formatPeso(totals.gasCost);
+    statGasKmEl.textContent = `${formatPeso(avgGasPerKm)} / km`;
+    statMaintCostEl.textContent = formatPeso(totals.maintCost);
+    statTotalCostEl.textContent = formatPeso(trueOperatingTotal);
+    statAllInKmEl.textContent = `All-in: ${formatPeso(allInPerKm)} / km`;
   }
 
   function formatPlacesSummary(places) {
@@ -664,6 +919,14 @@
     for (const trip of sorted) {
       const tr = document.createElement("tr");
       const hasRoute = Boolean(trip.route && Array.isArray(trip.route.points) && trip.route.points.length > 0);
+      const maintCost =
+        trip.maintCost !== undefined && trip.maintCost !== null && Number.isFinite(trip.maintCost)
+          ? trip.maintCost
+          : null;
+      const maintRate =
+        trip.maintRate !== undefined && trip.maintRate !== null && Number.isFinite(trip.maintRate)
+          ? trip.maintRate
+          : null;
 
       // Date, Time, Tags & Places
       const tdDate = document.createElement("td");
@@ -714,11 +977,54 @@
       // Fuel Used
       const tdFuel = document.createElement("td");
       tdFuel.textContent =
-        trip.litersUsed !== null ? `${formatNumber(trip.litersUsed, 2)} L` : "—";
+        trip.litersUsed !== null ? `${formatNumber(trip.litersUsed, 3)} L` : "—";
 
-      // Cost
-      const tdCost = document.createElement("td");
-      tdCost.textContent = trip.cost !== null ? formatNumber(trip.cost, 2) : "—";
+      // Gas Cost
+      const tdGasCost = document.createElement("td");
+      if (trip.cost !== null && Number.isFinite(trip.cost)) {
+        const main = document.createElement("span");
+        main.className = "cell-main";
+        main.textContent = formatPeso(trip.cost);
+        const gasKm =
+          trip.gasPerKm ?? (trip.distanceKm > 0 ? trip.cost / trip.distanceKm : 0);
+        const sub = document.createElement("span");
+        sub.className = "cell-sub";
+        sub.textContent = `${formatPeso(gasKm)}/km`;
+        tdGasCost.append(main, sub);
+      } else {
+        tdGasCost.textContent = "—";
+      }
+
+      // Maintenance
+      const tdMaint = document.createElement("td");
+      if (maintCost !== null) {
+        const main = document.createElement("span");
+        main.className = "cell-main";
+        main.textContent = formatPeso(maintCost);
+        const sub = document.createElement("span");
+        sub.className = "cell-sub";
+        sub.textContent = maintRate !== null ? `${formatPeso(maintRate)}/km` : "";
+        tdMaint.append(main, sub);
+      } else {
+        tdMaint.textContent = "—";
+      }
+
+      // Total Operating Cost
+      const tdTotal = document.createElement("td");
+      if (trip.cost !== null && Number.isFinite(trip.cost)) {
+        const total = trip.totalCost ?? trip.cost + (maintCost ?? 0);
+        const allIn =
+          trip.allInPerKm ?? (trip.distanceKm > 0 ? total / trip.distanceKm : 0);
+        const main = document.createElement("span");
+        main.className = "cell-main";
+        main.textContent = formatPeso(total);
+        const sub = document.createElement("span");
+        sub.className = "cell-sub";
+        sub.textContent = `${formatPeso(allIn)}/km`;
+        tdTotal.append(main, sub);
+      } else {
+        tdTotal.textContent = "—";
+      }
 
       // Actions
       const tdActions = document.createElement("td");
@@ -749,7 +1055,7 @@
       actionsWrap.append(editBtn, deleteBtn);
       tdActions.append(actionsWrap);
 
-      tr.append(tdDate, tdAvg, tdDist, tdFuel, tdCost, tdActions);
+      tr.append(tdDate, tdAvg, tdDist, tdFuel, tdGasCost, tdMaint, tdTotal, tdActions);
       tripTbody.append(tr);
     }
   }
@@ -766,7 +1072,6 @@
     const durText = trip.route?.durationMs ? ` • ${formatDuration(trip.route.durationMs)}` : "";
     modalSubtitleEl.textContent = `${formatNumber(trip.distanceKm, 2)} km • ${avgText}${durText}`;
 
-    // Populate places list
     modalPlacesListEl.replaceChildren();
     const places = trip.route?.places || [];
     if (places.length === 0) {
@@ -799,7 +1104,6 @@
       }
     }
 
-    // Render Leaflet route map
     const mapContainer = document.getElementById("history-map");
     if (historyMap) {
       historyMap.remove();
@@ -867,7 +1171,7 @@
     return div.innerHTML;
   }
 
-  function resetFormToNew({ keepPrice = true } = {}) {
+  function resetFormToNew({ keepDefaults = true } = {}) {
     editingId = null;
     attachedRoute = null;
     updateAttachedBanner();
@@ -878,8 +1182,9 @@
     avgKmlInput.value = "";
     distanceInput.value = "";
     noteInput.value = "";
-    if (!keepPrice) {
+    if (!keepDefaults) {
       priceInput.value = "";
+      maintRateInput.value = computeMaintWearRate(maintItems).toFixed(2);
     }
     updatePreview();
   }
@@ -897,6 +1202,10 @@
     avgKmlInput.value = trip.avgKml !== null ? String(trip.avgKml) : "";
     distanceInput.value = String(trip.distanceKm);
     priceInput.value = trip.fuelPrice > 0 ? String(trip.fuelPrice) : "";
+    maintRateInput.value =
+      trip.maintRate !== undefined && trip.maintRate !== null
+        ? Number(trip.maintRate).toFixed(2)
+        : computeMaintWearRate(maintItems).toFixed(2);
     noteInput.value = trip.note || "";
 
     submitBtn.textContent = "Update Trip";
@@ -932,23 +1241,40 @@
       "Average (km/L)",
       "Distance (km)",
       "Fuel Used (L)",
-      "Fuel Price / L",
-      "Estimated Cost",
+      "Gas Price / L",
+      "Gas Cost",
+      "Gas Cost / km",
+      "Maintenance Rate / km",
+      "Maintenance Cost",
+      "True Operating Cost",
+      "All-In Cost / km",
       "Places Visited",
       "Note",
     ];
 
-    const rows = sortTripsNewestFirst(trips).map((t) => [
-      t.date,
-      t.time,
-      t.avgKml !== null ? t.avgKml.toFixed(2) : "",
-      t.distanceKm.toFixed(2),
-      t.litersUsed !== null ? t.litersUsed.toFixed(3) : "",
-      t.fuelPrice > 0 ? t.fuelPrice.toFixed(2) : "",
-      t.cost !== null ? t.cost.toFixed(2) : "",
-      t.route?.places?.length ? t.route.places.map((p) => p.name).join(" -> ") : "",
-      t.note || "",
-    ]);
+    const rows = sortTripsNewestFirst(trips).map((t) => {
+      const maintCost = t.maintCost ?? 0;
+      const maintRate = t.maintRate ?? 0;
+      const gasPerKm = t.gasPerKm ?? (t.cost !== null && t.distanceKm > 0 ? t.cost / t.distanceKm : null);
+      const totalCost = t.totalCost ?? (t.cost !== null ? t.cost + maintCost : null);
+      const allIn = t.allInPerKm ?? (totalCost !== null && t.distanceKm > 0 ? totalCost / t.distanceKm : null);
+      return [
+        t.date,
+        t.time,
+        t.avgKml !== null ? t.avgKml.toFixed(2) : "",
+        t.distanceKm.toFixed(2),
+        t.litersUsed !== null ? t.litersUsed.toFixed(3) : "",
+        t.fuelPrice > 0 ? t.fuelPrice.toFixed(2) : "",
+        t.cost !== null ? t.cost.toFixed(2) : "",
+        gasPerKm !== null ? gasPerKm.toFixed(2) : "",
+        maintRate.toFixed(2),
+        maintCost.toFixed(2),
+        totalCost !== null ? totalCost.toFixed(2) : "",
+        allIn !== null ? allIn.toFixed(2) : "",
+        t.route?.places?.length ? t.route.places.map((p) => p.name).join(" -> ") : "",
+        t.note || "",
+      ];
+    });
 
     const csvContent = [headers, ...rows]
       .map((row) => row.map(escapeCsvCell).join(","))
@@ -975,6 +1301,8 @@
     const distanceKm = Number.parseFloat(distanceInput.value);
     const rawPrice = priceInput.value.trim();
     const fuelPrice = rawPrice === "" ? 0 : Number.parseFloat(rawPrice);
+    const rawRate = maintRateInput.value.trim();
+    const maintRate = rawRate === "" ? 0 : Number.parseFloat(rawRate);
     const note = noteInput.value.trim();
 
     if (!date || !time) {
@@ -995,21 +1323,32 @@
     }
 
     if (!Number.isFinite(fuelPrice) || fuelPrice < 0) {
-      showError("Fuel price must be 0 or greater.");
+      showError("Gas price must be 0 or greater.");
       priceInput.focus();
       return;
     }
 
-    const result = computeFuel(distanceKm, avgKml, fuelPrice);
+    if (!Number.isFinite(maintRate) || maintRate < 0) {
+      showError("Maintenance rate must be 0 or greater.");
+      maintRateInput.focus();
+      return;
+    }
+
+    const costs = computeOperatingCosts(distanceKm, avgKml, fuelPrice, maintRate);
     const tripRecord = {
       id: editingId || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
       date,
       time,
       avgKml,
       distanceKm,
-      litersUsed: result.litersUsed,
+      litersUsed: costs.litersUsed,
       fuelPrice,
-      cost: result.cost,
+      cost: costs.gasCost,
+      gasPerKm: costs.gasPerKm,
+      maintRate: costs.maintRate,
+      maintCost: costs.maintCost,
+      totalCost: costs.totalCost,
+      allInPerKm: costs.allInPerKm,
       note,
       route: attachedRoute || undefined,
     };
@@ -1021,23 +1360,38 @@
     }
 
     try {
-      if (rawPrice !== "") {
-        localStorage.setItem(LAST_PRICE_KEY, rawPrice);
-      }
+      if (rawPrice !== "") localStorage.setItem(LAST_PRICE_KEY, rawPrice);
+      localStorage.setItem(LAST_MAINT_RATE_KEY, maintRate.toFixed(2));
     } catch {
       // Ignore storage write failures
     }
 
     saveTrips();
     renderAll();
-    resetFormToNew({ keepPrice: true });
+    resetFormToNew({ keepDefaults: true });
   });
 
-  [avgKmlInput, distanceInput, priceInput].forEach((inputEl) => {
+  [avgKmlInput, distanceInput, priceInput, maintRateInput].forEach((inputEl) => {
     inputEl.addEventListener("input", () => {
       clearError();
+      if (inputEl === maintRateInput) {
+        try {
+          const val = Number.parseFloat(maintRateInput.value);
+          if (Number.isFinite(val) && val >= 0) {
+            localStorage.setItem(LAST_MAINT_RATE_KEY, val.toFixed(2));
+          }
+        } catch {
+          // Ignore storage write failures
+        }
+      }
       updatePreview();
     });
+  });
+
+  resetMaintBtn.addEventListener("click", () => {
+    maintItems = DEFAULT_MAINT_ITEMS.map((item) => ({ ...item }));
+    renderMaintTable();
+    syncWearRateFromTable();
   });
 
   startTrackBtn.addEventListener("click", startTracking);
@@ -1048,7 +1402,7 @@
   });
 
   setNowBtn.addEventListener("click", setCurrentDateTime);
-  resetBtn.addEventListener("click", () => resetFormToNew({ keepPrice: true }));
+  resetBtn.addEventListener("click", () => resetFormToNew({ keepDefaults: true }));
   exportCsvBtn.addEventListener("click", exportToCsv);
 
   clearAllBtn.addEventListener("click", () => {
@@ -1056,7 +1410,7 @@
     if (window.confirm("Clear all saved Toyota Raize trips?")) {
       trips = [];
       saveTrips();
-      resetFormToNew({ keepPrice: true });
+      resetFormToNew({ keepDefaults: true });
       renderAll();
     }
   });
@@ -1073,7 +1427,8 @@
 
   // Initialize
   setCurrentDateTime();
-  loadLastPrice();
+  renderMaintTable();
+  loadSavedInputs();
   updatePreview();
   renderAll();
 })();
