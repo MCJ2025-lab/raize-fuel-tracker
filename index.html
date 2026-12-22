@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Toyota Raize — Fuel, Maintenance &amp; Route Tracker</title>
   <link
@@ -10,7 +10,7 @@
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     crossorigin=""
   />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <div class="app-shell">
@@ -19,7 +19,7 @@
         <div class="brand-badge" aria-hidden="true">RZ</div>
         <div>
           <h1>Toyota Raize Tracker</h1>
-          <p class="subtitle">Fuel, PH maintenance wear rate, and GPS routes</p>
+          <p class="subtitle">Live route map, speed, gas &amp; PH maintenance</p>
         </div>
       </div>
       <div class="topbar-pills">
@@ -62,16 +62,145 @@
     </nav>
 
     <main class="grid-layout" data-active-tab="track">
-      <!-- Left Column: Live Tracker + Trip Input -->
+      <!-- Left Column: Live GMap-style Tracker + Trip Input -->
       <div class="stack track-pane">
         <!-- Live GPS Location Tracker -->
         <section class="card tracker-card" aria-labelledby="tracker-heading">
           <div class="card-header">
             <div>
-              <h2 id="tracker-heading">Live GPS Tracker</h2>
-              <p class="card-sub">Record your route and auto-fill distance</p>
+              <h2 id="tracker-heading">Live Drive Map</h2>
+              <p class="card-sub">Keep screen visible or split-screen for continuous GPS</p>
             </div>
             <span id="tracker-status-pill" class="status-pill idle">Idle</span>
+          </div>
+
+          <!-- Interactive Expandable Map Shell (GMap-inspired) -->
+          <div id="live-map-shell" class="gmap-shell" data-map-theme="light">
+            <!-- Top Floating Search/Status Pill -->
+            <div class="gmap-top-pill">
+              <div class="gmap-pill-status">
+                <span id="gmap-live-dot" class="gmap-dot idle" aria-hidden="true"></span>
+                <span id="gmap-status-text">Ready to track</span>
+              </div>
+              <div class="gmap-pill-stats">
+                <span id="gmap-pill-dist">0.00 km</span>
+                <span class="sep">&middot;</span>
+                <span id="gmap-pill-time">00:00</span>
+              </div>
+            </div>
+
+            <!-- Floating Right-Side Action Buttons -->
+            <div class="gmap-fab-stack">
+              <button
+                type="button"
+                id="map-expand-btn"
+                class="gmap-fab"
+                title="Maximize / restore map view"
+                aria-label="Maximize map view"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="15 3 21 3 21 9"></polyline>
+                  <polyline points="9 21 3 21 3 15"></polyline>
+                  <line x1="21" y1="3" x2="14" y2="10"></line>
+                  <line x1="3" y1="21" x2="10" y2="14"></line>
+                </svg>
+              </button>
+              <button
+                type="button"
+                id="map-theme-btn"
+                class="gmap-fab"
+                title="Switch Day / Night map style"
+                aria-label="Switch map style"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                  <polyline points="2 17 12 22 22 17"></polyline>
+                  <polyline points="2 12 12 17 22 12"></polyline>
+                </svg>
+              </button>
+              <button
+                type="button"
+                id="map-recenter-btn"
+                class="gmap-fab active"
+                title="Re-center on your location"
+                aria-label="Re-center map on my location"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+                  <circle cx="12" cy="12" r="7" stroke-opacity="0.35"></circle>
+                </svg>
+              </button>
+            </div>
+
+            <!-- Floating Speedometer Badge (GMap/Waze style) -->
+            <div class="gmap-speed-badge" aria-live="polite">
+              <div class="speed-now">
+                <strong id="hud-current-speed">0</strong>
+                <span>km/h</span>
+              </div>
+              <div class="speed-avg">
+                Avg <strong id="hud-avg-speed">0</strong> km/h
+              </div>
+            </div>
+
+            <div id="live-map" class="leaflet-box" aria-label="Live route map"></div>
+
+            <div id="live-map-placeholder" class="map-placeholder">
+              Tap <strong>Start Tracking</strong> to follow your drive on the map.
+            </div>
+
+            <!-- Fullscreen Bottom Sheet Controls (visible when maximized) -->
+            <div class="gmap-bottom-sheet">
+              <div class="sheet-handle" aria-hidden="true"></div>
+              <div class="sheet-metrics">
+                <div>
+                  <span class="sheet-label">Speed</span>
+                  <strong id="sheet-current-speed">0 km/h</strong>
+                </div>
+                <div>
+                  <span class="sheet-label">Avg Speed</span>
+                  <strong id="sheet-avg-speed">0 km/h</strong>
+                </div>
+                <div>
+                  <span class="sheet-label">Distance</span>
+                  <strong id="sheet-distance">0.00 km</strong>
+                </div>
+                <div>
+                  <span class="sheet-label">Elapsed</span>
+                  <strong id="sheet-duration">00:00</strong>
+                </div>
+              </div>
+              <div class="sheet-actions">
+                <button type="button" id="fs-start-btn" class="btn-gmap-start">Start Tracking</button>
+                <button type="button" id="fs-stop-btn" class="btn-gmap-stop" disabled>Stop &amp; Save</button>
+                <button type="button" id="fs-minimize-btn" class="btn-gmap-min">Minimize</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Compact Metrics & Controls Below Map -->
+          <div class="tracker-metrics five-metrics">
+            <div class="metric-box">
+              <span class="metric-label">Current</span>
+              <strong id="track-current-speed" class="metric-value">0 km/h</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Avg Speed</span>
+              <strong id="track-avg-speed" class="metric-value">0 km/h</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Distance</span>
+              <strong id="track-distance" class="metric-value">0.00 km</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Elapsed</span>
+              <strong id="track-duration" class="metric-value">00:00</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Pts / Stops</span>
+              <strong id="track-points" class="metric-value">0 / 0</strong>
+            </div>
           </div>
 
           <div class="tracker-controls">
@@ -81,28 +210,6 @@
             <button type="button" id="stop-track-btn" class="btn-stop" disabled>
               Stop
             </button>
-          </div>
-
-          <div class="tracker-metrics">
-            <div class="metric-box">
-              <span class="metric-label">GPS Distance</span>
-              <strong id="track-distance" class="metric-value">0.00 km</strong>
-            </div>
-            <div class="metric-box">
-              <span class="metric-label">Elapsed</span>
-              <strong id="track-duration" class="metric-value">00:00</strong>
-            </div>
-            <div class="metric-box">
-              <span class="metric-label">Points / Stops</span>
-              <strong id="track-points" class="metric-value">0 / 0</strong>
-            </div>
-          </div>
-
-          <div id="live-map-wrap" class="map-frame">
-            <div id="live-map" class="leaflet-box" aria-label="Live route map"></div>
-            <div id="live-map-placeholder" class="map-placeholder">
-              Click <strong>Start Tracking</strong> to draw your live driving path on the map.
-            </div>
           </div>
 
           <p id="tracker-notice" class="tracker-notice" hidden></p>
@@ -406,18 +513,26 @@
 
   <!-- History Route Map Modal -->
   <div id="route-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
-    <div class="modal-card">
+    <div id="route-modal-card" class="modal-card">
       <div class="modal-header">
         <div>
           <h2 id="modal-title">Trip Route</h2>
           <p id="modal-subtitle" class="card-sub"></p>
         </div>
-        <button type="button" id="close-modal-btn" class="btn-ghost" aria-label="Close route map">
-          Close
-        </button>
+        <div class="modal-header-actions">
+          <button type="button" id="modal-theme-btn" class="btn-ghost" title="Switch Day / Night map">
+            Night Map
+          </button>
+          <button type="button" id="modal-expand-btn" class="btn-ghost" title="Maximize route map">
+            Maximize
+          </button>
+          <button type="button" id="close-modal-btn" class="btn-ghost" aria-label="Close route map">
+            Close
+          </button>
+        </div>
       </div>
 
-      <div id="history-map" class="modal-map" aria-label="Saved trip route map"></div>
+      <div id="history-map" class="modal-map" data-map-theme="light" aria-label="Saved trip route map"></div>
 
       <div class="places-section">
         <h3>Places Recorded Along Route</h3>
@@ -500,6 +615,6 @@
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     crossorigin=""
   ></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

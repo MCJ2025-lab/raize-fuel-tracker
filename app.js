@@ -3,11 +3,15 @@
   const LAST_PRICE_KEY = "raize_last_fuel_price_v1";
   const LAST_MAINT_RATE_KEY = "raize_last_maint_rate_v1";
   const MAINT_ITEMS_KEY = "raize_maint_items_v1";
+  const ACTIVE_TRACK_KEY = "raize_active_track_v1";
+  const MAP_THEME_KEY = "raize_map_theme_v1";
   const SUPABASE_URL = "https://gnnrniugwtlubqisfnhv.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_FTIZEXxkAW586GlazEVb3Q_21U0txm7";
   const RAIZE_TANK_LITERS = 36;
   const MAX_ACCEPTABLE_ACCURACY_M = 60;
   const MIN_STEP_KM = 0.008;
+  const GAP_SNAP_MIN_KM = 0.2;
+  const GAP_SNAP_MIN_MS = 12000;
   const STOP_RADIUS_KM = 0.035;
   const STOP_DWELL_MS = 60000;
   const MAX_STORED_POINTS = 1500;
@@ -127,12 +131,31 @@
   // Tracker elements
   const startTrackBtn = document.getElementById("start-track-btn");
   const stopTrackBtn = document.getElementById("stop-track-btn");
+  const fsStartBtn = document.getElementById("fs-start-btn");
+  const fsStopBtn = document.getElementById("fs-stop-btn");
+  const fsMinimizeBtn = document.getElementById("fs-minimize-btn");
   const trackerStatusPill = document.getElementById("tracker-status-pill");
+  const trackCurrentSpeedEl = document.getElementById("track-current-speed");
+  const trackAvgSpeedEl = document.getElementById("track-avg-speed");
   const trackDistanceEl = document.getElementById("track-distance");
   const trackDurationEl = document.getElementById("track-duration");
   const trackPointsEl = document.getElementById("track-points");
   const trackerNoticeEl = document.getElementById("tracker-notice");
+  const liveMapShell = document.getElementById("live-map-shell");
   const liveMapPlaceholder = document.getElementById("live-map-placeholder");
+  const gmapLiveDotEl = document.getElementById("gmap-live-dot");
+  const gmapStatusTextEl = document.getElementById("gmap-status-text");
+  const gmapPillDistEl = document.getElementById("gmap-pill-dist");
+  const gmapPillTimeEl = document.getElementById("gmap-pill-time");
+  const mapExpandBtn = document.getElementById("map-expand-btn");
+  const mapThemeBtn = document.getElementById("map-theme-btn");
+  const mapRecenterBtn = document.getElementById("map-recenter-btn");
+  const hudCurrentSpeedEl = document.getElementById("hud-current-speed");
+  const hudAvgSpeedEl = document.getElementById("hud-avg-speed");
+  const sheetCurrentSpeedEl = document.getElementById("sheet-current-speed");
+  const sheetAvgSpeedEl = document.getElementById("sheet-avg-speed");
+  const sheetDistanceEl = document.getElementById("sheet-distance");
+  const sheetDurationEl = document.getElementById("sheet-duration");
 
   // History & stats elements
   const statDistanceEl = document.getElementById("stat-distance");
@@ -156,6 +179,10 @@
 
   // Modal elements
   const routeModalEl = document.getElementById("route-modal");
+  const routeModalCard = document.getElementById("route-modal-card");
+  const historyMapEl = document.getElementById("history-map");
+  const modalExpandBtn = document.getElementById("modal-expand-btn");
+  const modalThemeBtn = document.getElementById("modal-theme-btn");
   const modalTitleEl = document.getElementById("modal-title");
   const modalSubtitleEl = document.getElementById("modal-subtitle");
   const modalPlacesListEl = document.getElementById("modal-places-list");
@@ -181,10 +208,14 @@
   // Live tracker state
   let trackingState = null;
   let liveMap = null;
+  let livePolylineCasing = null;
   let livePolyline = null;
   let liveStartMarker = null;
+  let liveHaloMarker = null;
   let liveCurrentMarker = null;
+  let liveAutoFollow = true;
   let historyMap = null;
+  let mapTheme = loadMapTheme();
 
   function loadJsonArray(key, fallback) {
     try {
@@ -610,6 +641,55 @@
     return map;
   }
 
+  function loadMapTheme() {
+    try {
+      const saved = localStorage.getItem(MAP_THEME_KEY);
+      return saved === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  }
+
+  function applyMapTheme(theme) {
+    mapTheme = theme === "dark" ? "dark" : "light";
+    liveMapShell.dataset.mapTheme = mapTheme;
+    historyMapEl.dataset.mapTheme = mapTheme;
+    modalThemeBtn.textContent = mapTheme === "dark" ? "Day Map" : "Night Map";
+    try {
+      localStorage.setItem(MAP_THEME_KEY, mapTheme);
+    } catch {
+      // Ignore storage write failures
+    }
+  }
+
+  function saveActiveTrackingState() {
+    if (!trackingState) return;
+    try {
+      const snapshot = {
+        startedAt: trackingState.startedAt,
+        startDate: trackingState.startDate,
+        startTime: trackingState.startTime,
+        distanceKm: trackingState.distanceKm,
+        currentSpeedKmh: trackingState.currentSpeedKmh,
+        maxSpeedKmh: trackingState.maxSpeedKmh,
+        points: trackingState.points.slice(-MAX_STORED_POINTS),
+        stops: trackingState.stops,
+        dwellAnchor: trackingState.dwellAnchor,
+      };
+      localStorage.setItem(ACTIVE_TRACK_KEY, JSON.stringify(snapshot));
+    } catch {
+      // Ignore quota failures during active tracking
+    }
+  }
+
+  function clearActiveTrackingState() {
+    try {
+      localStorage.removeItem(ACTIVE_TRACK_KEY);
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
   function ensureLiveMap(lat, lng) {
     liveMapPlaceholder.hidden = true;
     if (typeof window.L === "undefined") {
@@ -621,28 +701,49 @@
 
     if (!liveMap) {
       liveMap = createLeafletMap("live-map");
-      livePolyline = window.L.polyline([], {
-        color: "#e11d48",
-        weight: 4,
-        opacity: 0.95,
+      livePolylineCasing = window.L.polyline([], {
+        color: "#0f4c81",
+        weight: 8,
+        opacity: 0.75,
+        lineJoin: "round",
+        lineCap: "round",
       }).addTo(liveMap);
+      livePolyline = window.L.polyline([], {
+        color: "#1a73e8",
+        weight: 4.5,
+        opacity: 0.98,
+        lineJoin: "round",
+        lineCap: "round",
+      }).addTo(liveMap);
+
+      liveMap.on("dragstart", () => {
+        liveAutoFollow = false;
+        mapRecenterBtn.classList.remove("active");
+      });
     }
 
     liveMap.setView([lat, lng], 16);
-    setTimeout(() => liveMap && liveMap.invalidateSize(), 50);
+    setTimeout(() => liveMap && liveMap.invalidateSize(), 60);
   }
 
   function resetLiveMapVisuals() {
+    liveAutoFollow = true;
+    mapRecenterBtn.classList.add("active");
     if (!liveMap) {
       liveMapPlaceholder.textContent =
-        "Click Start Tracking to draw your live driving path on the map.";
+        "Tap Start Tracking to follow your drive on the map.";
       liveMapPlaceholder.hidden = false;
       return;
     }
+    if (livePolylineCasing) livePolylineCasing.setLatLngs([]);
     if (livePolyline) livePolyline.setLatLngs([]);
     if (liveStartMarker) {
       liveStartMarker.remove();
       liveStartMarker = null;
+    }
+    if (liveHaloMarker) {
+      liveHaloMarker.remove();
+      liveHaloMarker = null;
     }
     if (liveCurrentMarker) {
       liveCurrentMarker.remove();
@@ -650,11 +751,92 @@
     }
   }
 
+  function createOrUpdateLiveMarkers(points) {
+    if (!liveMap || !window.L || points.length === 0) return;
+    const first = points[0];
+    const last = points[points.length - 1];
+    const latLngs = points.map((p) => [p.lat, p.lng]);
+
+    if (livePolylineCasing) livePolylineCasing.setLatLngs(latLngs);
+    if (livePolyline) livePolyline.setLatLngs(latLngs);
+
+    if (!liveStartMarker) {
+      liveStartMarker = window.L.circleMarker([first.lat, first.lng], {
+        radius: 7,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: "#16a34a",
+        fillOpacity: 1,
+      })
+        .bindPopup("Start")
+        .addTo(liveMap);
+    }
+
+    if (!liveHaloMarker) {
+      liveHaloMarker = window.L.circleMarker([last.lat, last.lng], {
+        radius: 16,
+        color: "#1a73e8",
+        weight: 1,
+        opacity: 0.35,
+        fillColor: "#4285f4",
+        fillOpacity: 0.22,
+      }).addTo(liveMap);
+    } else {
+      liveHaloMarker.setLatLng([last.lat, last.lng]);
+    }
+
+    if (!liveCurrentMarker) {
+      liveCurrentMarker = window.L.circleMarker([last.lat, last.lng], {
+        radius: 8,
+        color: "#ffffff",
+        weight: 3,
+        fillColor: "#1a73e8",
+        fillOpacity: 1,
+      }).addTo(liveMap);
+    } else {
+      liveCurrentMarker.setLatLng([last.lat, last.lng]);
+    }
+  }
+
+  function getLiveAverageSpeedKmh() {
+    if (!trackingState) return 0;
+    const elapsedHours = (Date.now() - trackingState.startedAt) / 3600000;
+    if (elapsedHours <= 0 || trackingState.distanceKm <= 0) return 0;
+    return trackingState.distanceKm / elapsedHours;
+  }
+
   function updateTrackerMetrics() {
     if (!trackingState) return;
-    trackDistanceEl.textContent = `${trackingState.distanceKm.toFixed(2)} km`;
-    trackDurationEl.textContent = formatDuration(Date.now() - trackingState.startedAt);
+    // Decay displayed current speed to 0 if no fresh movement in > 6 seconds
+    const isStaleSpeed = Date.now() - (trackingState.lastSpeedAt || 0) > 6000;
+    const curSpeed = isStaleSpeed ? 0 : trackingState.currentSpeedKmh;
+    const avgSpeed = getLiveAverageSpeedKmh();
+    const distText = `${trackingState.distanceKm.toFixed(2)} km`;
+    const durText = formatDuration(Date.now() - trackingState.startedAt);
+    const curRounded = String(Math.round(curSpeed));
+    const avgRounded = String(Math.round(avgSpeed));
+
+    trackCurrentSpeedEl.textContent = `${curRounded} km/h`;
+    trackAvgSpeedEl.textContent = `${avgRounded} km/h`;
+    trackDistanceEl.textContent = distText;
+    trackDurationEl.textContent = durText;
     trackPointsEl.textContent = `${trackingState.points.length} / ${trackingState.stops.length}`;
+
+    hudCurrentSpeedEl.textContent = curRounded;
+    hudAvgSpeedEl.textContent = avgRounded;
+    sheetCurrentSpeedEl.textContent = `${curRounded} km/h`;
+    sheetAvgSpeedEl.textContent = `${avgRounded} km/h`;
+    sheetDistanceEl.textContent = distText;
+    sheetDurationEl.textContent = durText;
+    gmapPillDistEl.textContent = distText;
+    gmapPillTimeEl.textContent = durText;
+  }
+
+  function setTrackingButtons(isTracking) {
+    startTrackBtn.disabled = isTracking;
+    stopTrackBtn.disabled = !isTracking;
+    fsStartBtn.disabled = isTracking;
+    fsStopBtn.disabled = !isTracking;
   }
 
   async function requestWakeLock() {
@@ -678,9 +860,34 @@
   function setTrackerStatus(mode) {
     trackerStatusPill.classList.remove("idle", "live", "resolving");
     trackerStatusPill.classList.add(mode);
-    if (mode === "live") trackerStatusPill.textContent = "Live";
-    else if (mode === "resolving") trackerStatusPill.textContent = "Saving";
-    else trackerStatusPill.textContent = "Idle";
+    gmapLiveDotEl.classList.remove("idle", "live", "resolving");
+    gmapLiveDotEl.classList.add(mode);
+    if (mode === "live") {
+      trackerStatusPill.textContent = "Live";
+      gmapStatusTextEl.textContent = "Tracking route";
+    } else if (mode === "resolving") {
+      trackerStatusPill.textContent = "Saving";
+      gmapStatusTextEl.textContent = "Saving trip...";
+    } else {
+      trackerStatusPill.textContent = "Idle";
+      gmapStatusTextEl.textContent = "Ready to track";
+    }
+  }
+
+  function beginWatchPosition() {
+    if (!trackingState || !navigator.geolocation) return;
+    if (trackingState.watchId !== null) {
+      navigator.geolocation.clearWatch(trackingState.watchId);
+    }
+    trackingState.watchId = navigator.geolocation.watchPosition(
+      handlePosition,
+      handleGeoError,
+      {
+        enableHighAccuracy: true,
+        maximumAge: 2000,
+        timeout: 15000,
+      }
+    );
   }
 
   function startTracking() {
@@ -698,6 +905,9 @@
       startDate: formatDateInput(now),
       startTime: formatTimeInput(now),
       distanceKm: 0,
+      currentSpeedKmh: 0,
+      maxSpeedKmh: 0,
+      lastSpeedAt: now.getTime(),
       points: [],
       stops: [],
       dwellAnchor: null,
@@ -706,30 +916,123 @@
       wakeLock: null,
     };
 
-    startTrackBtn.disabled = true;
-    stopTrackBtn.disabled = false;
+    setTrackingButtons(true);
     setTrackerStatus("live");
     updateTrackerMetrics();
+    saveActiveTrackingState();
 
     trackingState.timerId = window.setInterval(updateTrackerMetrics, 1000);
     requestWakeLock().then((sentinel) => {
       if (trackingState) trackingState.wakeLock = sentinel;
     });
 
-    trackingState.watchId = navigator.geolocation.watchPosition(
-      handlePosition,
-      handleGeoError,
-      {
-        enableHighAccuracy: true,
-        maximumAge: 3000,
-        timeout: 15000,
-      }
-    );
+    beginWatchPosition();
+  }
+
+  function restoreActiveTrackingIfAny() {
+    let parsed = null;
+    try {
+      const raw = localStorage.getItem(ACTIVE_TRACK_KEY);
+      if (raw) parsed = JSON.parse(raw);
+    } catch {
+      parsed = null;
+    }
+    if (!parsed || !Array.isArray(parsed.points) || !parsed.startedAt) return;
+    // Ignore stale unfinished session older than 12 hours
+    if (Date.now() - parsed.startedAt > 12 * 3600000) {
+      clearActiveTrackingState();
+      return;
+    }
+    if (!navigator.geolocation) return;
+
+    trackingState = {
+      startedAt: parsed.startedAt,
+      startDate: parsed.startDate,
+      startTime: parsed.startTime,
+      distanceKm: Number(parsed.distanceKm) || 0,
+      currentSpeedKmh: 0,
+      maxSpeedKmh: Number(parsed.maxSpeedKmh) || 0,
+      lastSpeedAt: Date.now(),
+      points: parsed.points,
+      stops: Array.isArray(parsed.stops) ? parsed.stops : [],
+      dwellAnchor: parsed.dwellAnchor || null,
+      watchId: null,
+      timerId: null,
+      wakeLock: null,
+    };
+
+    setTrackingButtons(true);
+    setTrackerStatus("live");
+    updateTrackerMetrics();
+
+    if (trackingState.points.length > 0) {
+      const last = trackingState.points[trackingState.points.length - 1];
+      ensureLiveMap(last.lat, last.lng);
+      createOrUpdateLiveMarkers(trackingState.points);
+    }
+
+    trackingState.timerId = window.setInterval(updateTrackerMetrics, 1000);
+    requestWakeLock().then((sentinel) => {
+      if (trackingState) trackingState.wakeLock = sentinel;
+    });
+    beginWatchPosition();
+    setTrackerNotice("Resumed your active trip after page reload.");
+  }
+
+  async function fetchOsrmDrivingSegment(fromPt, toPt) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4500);
+    try {
+      const url = `https://router.project-osrm.org/route/v1/driving/${fromPt.lng},${fromPt.lat};${toPt.lng},${toPt.lat}?overview=full&geometries=geojson`;
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const route = data?.routes?.[0];
+      const coords = route?.geometry?.coordinates;
+      if (!Array.isArray(coords) || coords.length < 2) return null;
+      const roadKm = Number(route.distance) / 1000;
+      return {
+        roadKm: Number.isFinite(roadKm) && roadKm > 0 ? roadKm : null,
+        points: coords.map(([lng, lat]) => ({ lat, lng })),
+      };
+    } catch {
+      return null;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  async function snapGapSegmentToRoad(fromPt, toPt, straightKm) {
+    const snapshotStart = trackingState?.startedAt;
+    const osrm = await fetchOsrmDrivingSegment(fromPt, toPt);
+    if (!osrm || !trackingState || trackingState.startedAt !== snapshotStart) return;
+
+    const toIdx = trackingState.points.indexOf(toPt);
+    if (toIdx <= 0) return;
+
+    const dt = Math.max(1, toPt.ts - fromPt.ts);
+    const snappedPts = osrm.points.slice(1, -1).map((pt, i, arr) => ({
+      lat: pt.lat,
+      lng: pt.lng,
+      ts: Math.round(fromPt.ts + (dt * (i + 1)) / (arr.length + 1)),
+    }));
+
+    if (snappedPts.length > 0) {
+      trackingState.points.splice(toIdx, 0, ...snappedPts);
+    }
+    if (osrm.roadKm !== null && osrm.roadKm >= straightKm * 0.9 && osrm.roadKm <= straightKm * 3.5) {
+      trackingState.distanceKm += osrm.roadKm - straightKm;
+    }
+
+    createOrUpdateLiveMarkers(trackingState.points);
+    updateTrackerMetrics();
+    saveActiveTrackingState();
+    setTrackerNotice("App-switch gap snapped to road automatically.");
   }
 
   function handlePosition(position) {
     if (!trackingState) return;
-    const { latitude: lat, longitude: lng, accuracy } = position.coords;
+    const { latitude: lat, longitude: lng, accuracy, speed } = position.coords;
     const ts = position.timestamp || Date.now();
 
     if (trackingState.points.length > 0 && accuracy > MAX_ACCEPTABLE_ACCURACY_M) {
@@ -737,45 +1040,53 @@
     }
 
     if (trackingState.points.length === 0) {
+      const initialSpeed =
+        typeof speed === "number" && Number.isFinite(speed) && speed >= 0 ? speed * 3.6 : 0;
+      trackingState.currentSpeedKmh = initialSpeed;
+      trackingState.maxSpeedKmh = Math.max(trackingState.maxSpeedKmh, initialSpeed);
+      trackingState.lastSpeedAt = ts;
       trackingState.points.push({ lat, lng, ts });
       trackingState.dwellAnchor = { lat, lng, ts, recorded: false };
       ensureLiveMap(lat, lng);
-      if (liveMap && window.L) {
-        liveStartMarker = window.L.circleMarker([lat, lng], {
-          radius: 7,
-          color: "#22c55e",
-          fillColor: "#22c55e",
-          fillOpacity: 1,
-        })
-          .bindPopup("Start")
-          .addTo(liveMap);
-        livePolyline.addLatLng([lat, lng]);
-        liveCurrentMarker = window.L.circleMarker([lat, lng], {
-          radius: 7,
-          color: "#ffffff",
-          weight: 2,
-          fillColor: "#38bdf8",
-          fillOpacity: 1,
-        }).addTo(liveMap);
-      }
+      createOrUpdateLiveMarkers(trackingState.points);
       updateTrackerMetrics();
+      saveActiveTrackingState();
       return;
     }
 
     const lastPt = trackingState.points[trackingState.points.length - 1];
     const stepKm = haversineKm(lastPt.lat, lastPt.lng, lat, lng);
+    const dtMs = Math.max(0, ts - (lastPt.ts || ts));
+
+    // Compute live speed from GPS speed or distance/time fallback
+    let nextSpeedKmh = null;
+    if (typeof speed === "number" && Number.isFinite(speed) && speed >= 0) {
+      nextSpeedKmh = speed * 3.6;
+    } else if (stepKm >= MIN_STEP_KM && dtMs >= 1000) {
+      nextSpeedKmh = Math.min(180, stepKm / (dtMs / 3600000));
+    }
+    if (nextSpeedKmh !== null) {
+      trackingState.currentSpeedKmh = nextSpeedKmh < 1.5 ? 0 : nextSpeedKmh;
+      trackingState.maxSpeedKmh = Math.max(trackingState.maxSpeedKmh, trackingState.currentSpeedKmh);
+      trackingState.lastSpeedAt = Date.now();
+    }
 
     if (stepKm >= MIN_STEP_KM) {
+      const newPt = { lat, lng, ts };
       trackingState.distanceKm += stepKm;
-      trackingState.points.push({ lat, lng, ts });
+      trackingState.points.push(newPt);
+      createOrUpdateLiveMarkers(trackingState.points);
 
-      if (liveMap && livePolyline) {
-        livePolyline.addLatLng([lat, lng]);
-        if (liveCurrentMarker) {
-          liveCurrentMarker.setLatLng([lat, lng]);
-        }
+      if (liveMap && liveAutoFollow) {
         liveMap.panTo([lat, lng], { animate: true });
       }
+
+      // If there was a background app-switch gap, snap that straight jump onto actual roads
+      if (stepKm >= GAP_SNAP_MIN_KM && dtMs >= GAP_SNAP_MIN_MS) {
+        snapGapSegmentToRoad(lastPt, newPt, stepKm);
+      }
+
+      saveActiveTrackingState();
     }
 
     const anchor = trackingState.dwellAnchor;
@@ -790,6 +1101,7 @@
           lng: anchor.lng,
           ts: anchor.ts,
         });
+        saveActiveTrackingState();
       }
     }
 
@@ -899,11 +1211,13 @@
       window.clearInterval(finished.timerId);
     }
     await releaseWakeLock(finished.wakeLock);
+    clearActiveTrackingState();
 
     stopTrackBtn.disabled = true;
+    fsStopBtn.disabled = true;
 
     if (finished.points.length === 0) {
-      startTrackBtn.disabled = false;
+      setTrackingButtons(false);
       setTrackerStatus("idle");
       setTrackerNotice("Stopped before a GPS position was captured.", true);
       return;
@@ -918,7 +1232,10 @@
       Number(p.lng.toFixed(6)),
     ]);
 
+    const durationMs = Math.max(1000, Date.now() - finished.startedAt);
     const distanceKm = Number(Math.max(finished.distanceKm, 0.01).toFixed(2));
+    const avgSpeedKmh = Number((finished.distanceKm / (durationMs / 3600000)).toFixed(1));
+    const maxSpeedKmh = Number((finished.maxSpeedKmh || 0).toFixed(1));
     const avgKmlVal = Number.parseFloat(avgKmlInput.value);
     const rawPrice = priceInput.value.trim();
     const fuelPrice = rawPrice === "" ? 0 : Number.parseFloat(rawPrice);
@@ -941,11 +1258,13 @@
       maintCost: costs.maintCost,
       totalCost: costs.totalCost,
       allInPerKm: costs.allInPerKm,
+      avgSpeedKmh,
+      maxSpeedKmh,
       note: noteInput.value.trim(),
       route: {
         points: storedPoints,
         places,
-        durationMs: Date.now() - finished.startedAt,
+        durationMs,
       },
     };
 
@@ -954,7 +1273,7 @@
     renderAll();
     cloudUpsertTrip(tripRecord);
 
-    startTrackBtn.disabled = false;
+    setTrackingButtons(false);
     setTrackerStatus("idle");
     const msg =
       costs.litersUsed !== null
@@ -1123,7 +1442,16 @@
       // Distance
       const tdDist = document.createElement("td");
       tdDist.dataset.label = "Distance";
-      tdDist.textContent = `${formatNumber(trip.distanceKm, 2)} km`;
+      const distMain = document.createElement("span");
+      distMain.className = "cell-main";
+      distMain.textContent = `${formatNumber(trip.distanceKm, 2)} km`;
+      tdDist.append(distMain);
+      if (trip.avgSpeedKmh !== undefined && trip.avgSpeedKmh !== null) {
+        const spdSub = document.createElement("span");
+        spdSub.className = "cell-sub";
+        spdSub.textContent = `Avg ${formatNumber(trip.avgSpeedKmh, 1)} km/h`;
+        tdDist.append(spdSub);
+      }
 
       // Fuel Used
       const tdFuel = document.createElement("td");
@@ -1222,10 +1550,16 @@
 
   function openRouteModal(trip) {
     routeModalEl.hidden = false;
+    routeModalCard.classList.remove("fullscreen");
+    modalExpandBtn.textContent = "Maximize";
     modalTitleEl.textContent = `${formatDisplayDate(trip.date)} • ${formatDisplayTime(trip.time)}`;
     const avgText = trip.avgKml !== null ? `${formatNumber(trip.avgKml, 1)} km/L` : "km/L pending";
     const durText = trip.route?.durationMs ? ` • ${formatDuration(trip.route.durationMs)}` : "";
-    modalSubtitleEl.textContent = `${formatNumber(trip.distanceKm, 2)} km • ${avgText}${durText}`;
+    const spdText =
+      trip.avgSpeedKmh !== undefined && trip.avgSpeedKmh !== null
+        ? ` • Avg ${formatNumber(trip.avgSpeedKmh, 1)} km/h`
+        : "";
+    modalSubtitleEl.textContent = `${formatNumber(trip.distanceKm, 2)} km • ${avgText}${durText}${spdText}`;
 
     modalPlacesListEl.replaceChildren();
     const places = trip.route?.places || [];
@@ -1281,10 +1615,19 @@
 
     historyMap = createLeafletMap("history-map");
     const latLngs = trip.route.points.map(([lat, lng]) => [lat, lng]);
+    window.L.polyline(latLngs, {
+      color: "#0f4c81",
+      weight: 8,
+      opacity: 0.72,
+      lineJoin: "round",
+      lineCap: "round",
+    }).addTo(historyMap);
     const polyline = window.L.polyline(latLngs, {
-      color: "#e11d48",
-      weight: 5,
-      opacity: 0.95,
+      color: "#1a73e8",
+      weight: 4.5,
+      opacity: 0.98,
+      lineJoin: "round",
+      lineCap: "round",
     }).addTo(historyMap);
 
     for (const place of places) {
@@ -1314,6 +1657,7 @@
 
   function closeRouteModal() {
     routeModalEl.hidden = true;
+    routeModalCard.classList.remove("fullscreen");
     if (historyMap) {
       historyMap.remove();
       historyMap = null;
@@ -1398,6 +1742,8 @@
       "Time",
       "Average (km/L)",
       "Distance (km)",
+      "Avg Speed (km/h)",
+      "Max Speed (km/h)",
       "Fuel Used (L)",
       "Gas Price / L",
       "Gas Cost",
@@ -1423,6 +1769,8 @@
         t.time,
         t.avgKml !== null ? t.avgKml.toFixed(2) : "",
         t.distanceKm.toFixed(2),
+        t.avgSpeedKmh !== undefined && t.avgSpeedKmh !== null ? t.avgSpeedKmh.toFixed(1) : "",
+        t.maxSpeedKmh !== undefined && t.maxSpeedKmh !== null ? t.maxSpeedKmh.toFixed(1) : "",
         t.litersUsed !== null ? t.litersUsed.toFixed(3) : "",
         t.fuelPrice > 0 ? t.fuelPrice.toFixed(2) : "",
         t.cost !== null ? t.cost.toFixed(2) : "",
@@ -1495,6 +1843,7 @@
     }
 
     const wasEditing = Boolean(editingId);
+    const existingTrip = wasEditing ? trips.find((item) => item.id === editingId) : null;
     const costs = computeOperatingCosts(distanceKm, avgKml, fuelPrice, maintRate);
     const tripRecord = {
       id: editingId || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
@@ -1510,6 +1859,8 @@
       maintCost: costs.maintCost,
       totalCost: costs.totalCost,
       allInPerKm: costs.allInPerKm,
+      avgSpeedKmh: existingTrip?.avgSpeedKmh ?? null,
+      maxSpeedKmh: existingTrip?.maxSpeedKmh ?? null,
       note,
       route: attachedRoute || undefined,
     };
@@ -1592,8 +1943,63 @@
     showToast("Maintenance defaults restored (₱1.60/km)");
   });
 
+  function toggleLiveMapFullscreen(forceState) {
+    const next =
+      typeof forceState === "boolean"
+        ? forceState
+        : !liveMapShell.classList.contains("fullscreen");
+    liveMapShell.classList.toggle("fullscreen", next);
+    document.body.classList.toggle("map-fullscreen-open", next);
+    mapExpandBtn.setAttribute(
+      "aria-label",
+      next ? "Minimize map view" : "Maximize map view"
+    );
+    if (!liveMap && !next) return;
+    if (!liveMap && next && typeof window.L !== "undefined") {
+      ensureLiveMap(14.5995, 120.9842);
+    }
+    setTimeout(() => liveMap && liveMap.invalidateSize(), 80);
+  }
+
   startTrackBtn.addEventListener("click", startTracking);
   stopTrackBtn.addEventListener("click", stopTracking);
+  fsStartBtn.addEventListener("click", startTracking);
+  fsStopBtn.addEventListener("click", stopTracking);
+  fsMinimizeBtn.addEventListener("click", () => toggleLiveMapFullscreen(false));
+  mapExpandBtn.addEventListener("click", () => toggleLiveMapFullscreen());
+  mapThemeBtn.addEventListener("click", () => {
+    applyMapTheme(mapTheme === "dark" ? "light" : "dark");
+    showToast(mapTheme === "dark" ? "Night map enabled" : "Day map enabled");
+  });
+  mapRecenterBtn.addEventListener("click", () => {
+    liveAutoFollow = true;
+    mapRecenterBtn.classList.add("active");
+    if (liveMap && trackingState?.points?.length) {
+      const last = trackingState.points[trackingState.points.length - 1];
+      liveMap.setView([last.lat, last.lng], Math.max(liveMap.getZoom(), 16), {
+        animate: true,
+      });
+    } else if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          ensureLiveMap(pos.coords.latitude, pos.coords.longitude);
+        },
+        () => {},
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+  });
+
+  modalExpandBtn.addEventListener("click", () => {
+    const next = !routeModalCard.classList.contains("fullscreen");
+    routeModalCard.classList.toggle("fullscreen", next);
+    modalExpandBtn.textContent = next ? "Restore" : "Maximize";
+    setTimeout(() => historyMap && historyMap.invalidateSize(), 80);
+  });
+  modalThemeBtn.addEventListener("click", () => {
+    applyMapTheme(mapTheme === "dark" ? "light" : "dark");
+  });
+
   clearAttachedBtn.addEventListener("click", () => {
     attachedRoute = null;
     updateAttachedBanner();
@@ -1620,11 +2026,18 @@
     if (event.target === routeModalEl) closeRouteModal();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !routeModalEl.hidden) {
-      closeRouteModal();
-    }
-    if (event.key === "Escape" && !syncModalEl.hidden) {
-      closeSyncModal();
+    if (event.key === "Escape") {
+      if (liveMapShell.classList.contains("fullscreen")) {
+        toggleLiveMapFullscreen(false);
+        return;
+      }
+      if (!routeModalEl.hidden) {
+        closeRouteModal();
+        return;
+      }
+      if (!syncModalEl.hidden) {
+        closeSyncModal();
+      }
     }
   });
 
@@ -1692,6 +2105,14 @@
       total_cost: trip.totalCost !== null && Number.isFinite(trip.totalCost) ? trip.totalCost : null,
       all_in_per_km:
         trip.allInPerKm !== null && Number.isFinite(trip.allInPerKm) ? trip.allInPerKm : null,
+      avg_speed_kmh:
+        trip.avgSpeedKmh !== undefined && trip.avgSpeedKmh !== null && Number.isFinite(trip.avgSpeedKmh)
+          ? trip.avgSpeedKmh
+          : null,
+      max_speed_kmh:
+        trip.maxSpeedKmh !== undefined && trip.maxSpeedKmh !== null && Number.isFinite(trip.maxSpeedKmh)
+          ? trip.maxSpeedKmh
+          : null,
       note: trip.note || "",
       route: trip.route || null,
       updated_at: new Date().toISOString(),
@@ -1713,6 +2134,8 @@
       maintCost: Number(row.maint_cost ?? 0),
       totalCost: row.total_cost !== null ? Number(row.total_cost) : null,
       allInPerKm: row.all_in_per_km !== null ? Number(row.all_in_per_km) : null,
+      avgSpeedKmh: row.avg_speed_kmh !== null && row.avg_speed_kmh !== undefined ? Number(row.avg_speed_kmh) : null,
+      maxSpeedKmh: row.max_speed_kmh !== null && row.max_speed_kmh !== undefined ? Number(row.max_speed_kmh) : null,
       note: row.note || "",
       route: row.route || undefined,
     };
@@ -1991,20 +2414,35 @@
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (
-      document.visibilityState === "visible" &&
-      currentUser &&
-      Date.now() - lastSyncAt > 15000
-    ) {
-      syncFromCloud({ pushLocal: false });
+    if (document.visibilityState === "visible") {
+      if (trackingState && navigator.geolocation) {
+        // Grab an immediate fix upon returning from another app and refresh wake lock
+        navigator.geolocation.getCurrentPosition(handlePosition, () => {}, {
+          enableHighAccuracy: true,
+          maximumAge: 0,
+          timeout: 10000,
+        });
+        requestWakeLock().then((sentinel) => {
+          if (trackingState && !trackingState.wakeLock) {
+            trackingState.wakeLock = sentinel;
+          } else {
+            releaseWakeLock(sentinel);
+          }
+        });
+      }
+      if (currentUser && Date.now() - lastSyncAt > 15000) {
+        syncFromCloud({ pushLocal: false });
+      }
     }
   });
 
   // Initialize
+  applyMapTheme(mapTheme);
   setCurrentDateTime();
   renderMaintTable();
   loadSavedInputs();
   updatePreview();
   renderAll();
+  restoreActiveTrackingIfAny();
   initCloudSync();
 })();
