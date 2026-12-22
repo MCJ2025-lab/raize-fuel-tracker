@@ -34,7 +34,7 @@
   const GAP_SNAP_MIN_KM = 0.2;
   const GAP_SNAP_MIN_MS = 12000;
   const STOP_RADIUS_KM = 0.035;
-  const STOP_DWELL_MS = 60000;
+  const STOP_DWELL_MS = 10 * 60 * 1000; // Only record stops > 10 minutes
   const MAX_STORED_POINTS = 1500;
 
   const DEFAULT_MAINT_ITEMS = [
@@ -1236,15 +1236,25 @@
     if (anchor) {
       const distFromAnchor = haversineKm(anchor.lat, anchor.lng, lat, lng);
       if (distFromAnchor > STOP_RADIUS_KM) {
-        trackingState.dwellAnchor = { lat, lng, ts, recorded: false };
-      } else if (!anchor.recorded && ts - anchor.ts >= STOP_DWELL_MS) {
-        anchor.recorded = true;
-        trackingState.stops.push({
-          lat: anchor.lat,
-          lng: anchor.lng,
-          ts: anchor.ts,
-        });
-        saveActiveTrackingState();
+        trackingState.dwellAnchor = { lat, lng, ts, recorded: false, stopIndex: null };
+      } else {
+        const dwellMs = ts - anchor.ts;
+        if (!anchor.recorded && dwellMs > STOP_DWELL_MS && Math.round(dwellMs / 60000) > 10) {
+          anchor.recorded = true;
+          anchor.stopIndex = trackingState.stops.length;
+          trackingState.stops.push({
+            lat: anchor.lat,
+            lng: anchor.lng,
+            ts: anchor.ts,
+            endedTs: ts,
+            durationMs: dwellMs,
+          });
+          saveActiveTrackingState();
+        } else if (anchor.recorded && anchor.stopIndex !== null && trackingState.stops[anchor.stopIndex]) {
+          trackingState.stops[anchor.stopIndex].endedTs = ts;
+          trackingState.stops[anchor.stopIndex].durationMs = dwellMs;
+          saveActiveTrackingState();
+        }
       }
     }
 
@@ -1310,6 +1320,19 @@
     }
   }
 
+  function formatStopDuration(ms) {
+    const totalMinutes = Math.max(1, Math.round(ms / 60000));
+    const hours = Math.floor(totalMinutes / 60);
+    const mins = totalMinutes % 60;
+    if (hours === 0) {
+      return `${mins} ${mins === 1 ? "min" : "mins"}`;
+    }
+    const hrPart = `${hours} ${hours === 1 ? "hour" : "hours"}`;
+    if (mins === 0) return hrPart;
+    const minPart = `${mins} ${mins === 1 ? "min" : "mins"}`;
+    return `${hrPart} and ${minPart}`;
+  }
+
   async function buildPlacesList(points, stops) {
     if (points.length === 0) return [];
     const candidates = [];
@@ -1318,7 +1341,15 @@
 
     candidates.push({ type: "start", lat: first.lat, lng: first.lng, ts: first.ts });
     for (const stop of stops) {
-      candidates.push({ type: "stop", lat: stop.lat, lng: stop.lng, ts: stop.ts });
+      if (stop.durationMs && Math.round(stop.durationMs / 60000) <= 10) continue;
+      candidates.push({
+        type: "stop",
+        lat: stop.lat,
+        lng: stop.lng,
+        ts: stop.ts,
+        endedTs: stop.endedTs,
+        durationMs: stop.durationMs,
+      });
     }
     if (points.length > 1) {
       candidates.push({ type: "end", lat: last.lat, lng: last.lng, ts: last.ts });
@@ -1337,6 +1368,8 @@
         lat: item.lat,
         lng: item.lng,
         ts: item.ts,
+        endedTs: item.endedTs,
+        durationMs: item.durationMs,
       });
     }
     return places;
@@ -1368,6 +1401,33 @@
 
     setTrackerStatus("resolving");
     setTrackerNotice("Resolving place names and saving route to Drive History...");
+
+    // Finalize any active dwell stop up to the moment Stop was pressed
+    const stopNowTs = Date.now();
+    if (finished.dwellAnchor) {
+      const dwellMs = stopNowTs - finished.dwellAnchor.ts;
+      if (
+        !finished.dwellAnchor.recorded &&
+        dwellMs > STOP_DWELL_MS &&
+        Math.round(dwellMs / 60000) > 10
+      ) {
+        finished.dwellAnchor.recorded = true;
+        finished.stops.push({
+          lat: finished.dwellAnchor.lat,
+          lng: finished.dwellAnchor.lng,
+          ts: finished.dwellAnchor.ts,
+          endedTs: stopNowTs,
+          durationMs: dwellMs,
+        });
+      } else if (
+        finished.dwellAnchor.recorded &&
+        finished.dwellAnchor.stopIndex !== null &&
+        finished.stops[finished.dwellAnchor.stopIndex]
+      ) {
+        finished.stops[finished.dwellAnchor.stopIndex].endedTs = stopNowTs;
+        finished.stops[finished.dwellAnchor.stopIndex].durationMs = dwellMs;
+      }
+    }
 
     const places = await buildPlacesList(finished.points, finished.stops);
     const storedPoints = downsamplePoints(finished.points).map((p) => [
@@ -1485,9 +1545,12 @@
     if (places.length === 1) return places[0].name;
     const first = places[0].name;
     const last = places[places.length - 1].name;
-    const stopCount = Math.max(0, places.length - 2);
-    if (stopCount > 0) {
-      return `${first} -> (${stopCount} stop${stopCount > 1 ? "s" : ""}) -> ${last}`;
+    const stopPlaces = places.filter((p) => p.type === "stop");
+    if (stopPlaces.length === 1 && stopPlaces[0].durationMs) {
+      return `${first} -> (Stopped ${formatStopDuration(stopPlaces[0].durationMs)}) -> ${last}`;
+    }
+    if (stopPlaces.length > 0) {
+      return `${first} -> (${stopPlaces.length} stop${stopPlaces.length > 1 ? "s" : ""}) -> ${last}`;
     }
     return `${first} -> ${last}`;
   }
@@ -1753,19 +1816,43 @@
 
         const badge = document.createElement("span");
         badge.className = `place-badge ${place.type || "stop"}`;
+        const stopDurText =
+          place.type === "stop" && place.durationMs
+            ? formatStopDuration(place.durationMs)
+            : "";
         badge.textContent =
-          place.type === "start" ? "Start" : place.type === "end" ? "End" : "Stop";
+          place.type === "start"
+            ? "Start"
+            : place.type === "end"
+            ? "End"
+            : stopDurText
+            ? `Stop · ${stopDurText}`
+            : "Stop";
 
         const nameSpan = document.createElement("span");
-        nameSpan.textContent = place.name;
+        nameSpan.textContent = stopDurText
+          ? `${place.name} (stopped ${stopDurText})`
+          : place.name;
 
         left.append(badge, nameSpan);
 
         const timeSpan = document.createElement("span");
         timeSpan.className = "place-time";
-        timeSpan.textContent = place.ts
-          ? new Date(place.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-          : "";
+        if (place.ts && place.endedTs && place.type === "stop") {
+          const startClock = new Date(place.ts).toLocaleTimeString([], {
+            hour: "numeric",
+            minute: "2-digit",
+          });
+          const endClock = new Date(place.endedTs).toLocaleTimeString([], {
+            hour: "numeric",
+            minute: "2-digit",
+          });
+          timeSpan.textContent = `${startClock} – ${endClock}`;
+        } else {
+          timeSpan.textContent = place.ts
+            ? new Date(place.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+            : "";
+        }
 
         li.append(left, timeSpan);
         modalPlacesListEl.append(li);
@@ -1812,8 +1899,16 @@
     for (const place of places) {
       const color =
         place.type === "start" ? "#22c55e" : place.type === "end" ? "#e11d48" : "#38bdf8";
+      const stopDurText =
+        place.type === "stop" && place.durationMs ? formatStopDuration(place.durationMs) : "";
       const label =
-        place.type === "start" ? "Start" : place.type === "end" ? "End" : "Stop";
+        place.type === "start"
+          ? "Start"
+          : place.type === "end"
+          ? "End"
+          : stopDurText
+          ? `Stop (${stopDurText})`
+          : "Stop";
       window.L.circleMarker([place.lat, place.lng], {
         radius: 7,
         color: "#ffffff",
@@ -1821,7 +1916,7 @@
         fillColor: color,
         fillOpacity: 1,
       })
-        .bindPopup(`<strong>${label}</strong><br>${escapeHtml(place.name)}`)
+        .bindPopup(`<strong>${escapeHtml(label)}</strong><br>${escapeHtml(place.name)}`)
         .addTo(historyMap);
     }
 
@@ -1961,7 +2056,15 @@
         totalCost !== null ? totalCost.toFixed(2) : "",
         allIn !== null ? allIn.toFixed(2) : "",
         scooterEst ? scooterEst.cost.toFixed(2) : "",
-        t.route?.places?.length ? t.route.places.map((p) => p.name).join(" -> ") : "",
+        t.route?.places?.length
+          ? t.route.places
+              .map((p) =>
+                p.type === "stop" && p.durationMs
+                  ? `${p.name} (Stopped ${formatStopDuration(p.durationMs)})`
+                  : p.name
+              )
+              .join(" -> ")
+          : "",
         t.note || "",
       ];
     });
