@@ -10,7 +10,7 @@
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     crossorigin=""
   />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <div class="app-shell">
@@ -48,16 +48,19 @@
       </div>
     </header>
 
-    <!-- Mobile Navigation Tabs -->
-    <nav class="mobile-tabs" aria-label="View sections">
+    <!-- App Navigation Tabs (Desktop: Raize / Scooter | Mobile: Raize / History / Maint / Scooter) -->
+    <nav class="app-tabs" aria-label="View sections">
       <button type="button" class="tab-btn active" data-tab="track">
-        Track &amp; Log
+        Toyota Raize
       </button>
-      <button type="button" class="tab-btn" data-tab="history">
+      <button type="button" class="tab-btn mobile-only-tab" data-tab="history">
         History <span id="tab-history-count" class="tab-badge">0</span>
       </button>
-      <button type="button" class="tab-btn" data-tab="maint">
-        Maintenance
+      <button type="button" class="tab-btn mobile-only-tab" data-tab="maint">
+        Maint.
+      </button>
+      <button type="button" class="tab-btn scooter-tab" data-tab="scooter">
+        PrismZ1 Scooter
       </button>
     </nav>
 
@@ -366,6 +369,7 @@
                   <span id="preview-maint-pct">Maint. 0%</span>
                 </div>
               </div>
+              <div class="scooter-compare-line" id="preview-scooter-compare" hidden></div>
             </div>
 
             <p id="form-error" class="error-msg" role="alert" hidden></p>
@@ -406,6 +410,7 @@
               <span class="stat-label">True Operating Cost</span>
               <strong id="stat-total-cost" class="stat-value">₱0.00</strong>
               <span id="stat-allin-km" class="stat-sub">All-in: ₱0.00 / km</span>
+              <span id="stat-scooter-compare" class="stat-scooter-sub">If Scooter: ₱0.00</span>
               <div class="split-bar compact" aria-hidden="true">
                 <span id="stat-gas-bar" class="split-gas" style="width: 50%"></span>
                 <span id="stat-maint-bar" class="split-maint" style="width: 50%"></span>
@@ -451,6 +456,7 @@
                     <th>Gas Cost</th>
                     <th>Maint.</th>
                     <th>Total Cost</th>
+                    <th>If Scooter</th>
                     <th><span class="sr-only">Actions</span></th>
                   </tr>
                 </thead>
@@ -507,6 +513,185 @@
             </div>
           </div>
         </section>
+      </section>
+
+      <!-- Dedicated PrismZ1 Electric Scooter Workspace -->
+      <section class="scooter-pane" aria-label="PrismZ1 Electric Scooter">
+        <div class="scooter-grid">
+          <!-- Left: Battery & Charge Calculator -->
+          <div class="stack">
+            <section class="card scooter-card" aria-labelledby="scooter-calc-heading">
+              <div class="card-header">
+                <div>
+                  <h2 id="scooter-calc-heading">PrismZ1 Battery &amp; Charge Calculator</h2>
+                  <p class="card-sub">Charge duration, electricity cost, and remaining range</p>
+                </div>
+                <span class="scooter-pill" id="scooter-active-mode-pill">Speed 1</span>
+              </div>
+
+              <div class="form-row two-col">
+                <div class="field">
+                  <label for="scooter-battery-pct">Current Battery %</label>
+                  <div class="input-unit">
+                    <input
+                      type="number"
+                      id="scooter-battery-pct"
+                      min="0"
+                      max="100"
+                      step="1"
+                      placeholder="e.g. 34"
+                      inputmode="decimal"
+                    />
+                    <span class="unit">%</span>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="scooter-kwh-rate">Electricity Rate</label>
+                  <div class="input-unit">
+                    <input
+                      type="number"
+                      id="scooter-kwh-rate"
+                      min="0.01"
+                      step="0.01"
+                      value="14.98"
+                      inputmode="decimal"
+                    />
+                    <span class="unit">₱/kWh</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field" style="margin-bottom: 14px;">
+                <label>Speed Mode (Used for Range &amp; Raize Comparison)</label>
+                <div class="speed-mode-grid" id="scooter-mode-buttons" role="group" aria-label="Scooter speed mode">
+                  <button type="button" class="mode-btn active" data-mode="1">Speed 1</button>
+                  <button type="button" class="mode-btn" data-mode="2">Speed 2</button>
+                  <button type="button" class="mode-btn" data-mode="3">Speed 3</button>
+                  <button type="button" class="mode-btn" data-mode="40">40 Odo</button>
+                </div>
+              </div>
+
+              <div class="form-actions" style="margin-bottom: 14px;">
+                <button type="button" id="scooter-calc-btn" class="btn-scooter-primary">
+                  Calculate Charge
+                </button>
+                <button type="button" id="scooter-clear-btn" class="btn-secondary">
+                  Clear
+                </button>
+              </div>
+
+              <div class="scooter-results-grid" aria-live="polite">
+                <div class="scooter-result-box">
+                  <span class="preview-label">Time to Full Charge</span>
+                  <strong id="scooter-charge-time" class="scooter-big">-- H -- M</strong>
+                  <span id="scooter-finish-at" class="preview-sub">Finishes at --:-- --</span>
+                </div>
+                <div class="scooter-result-box">
+                  <span class="preview-label">Charge Cost (+30m buffer)</span>
+                  <strong id="scooter-charge-cost" class="scooter-big">--</strong>
+                  <span id="scooter-charge-rate-label" class="preview-sub">@ ₱14.98/kWh</span>
+                </div>
+                <div class="scooter-result-box span-2">
+                  <span class="preview-label" id="scooter-range-label">Remaining Range (Speed 1)</span>
+                  <strong id="scooter-remaining-range" class="scooter-big">-- km</strong>
+                </div>
+              </div>
+
+              <div class="scooter-history-box">
+                <h3>Recent Battery Checks</h3>
+                <div id="scooter-check-history" class="scooter-check-grid">
+                  <p class="card-sub">No battery checks yet.</p>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Right: kWh Price Input & Mode Cost Table + Trip Comparison -->
+          <div class="stack">
+            <section class="card" aria-labelledby="kwh-table-heading">
+              <div class="card-header">
+                <div>
+                  <h2 id="kwh-table-heading">kWh Price &amp; Scooter Cost Table</h2>
+                  <p class="card-sub">
+                    Full 0% &rarr; 100% charge uses ~1.577 kWh (<strong id="scooter-full-charge-cost">₱23.63</strong> at current rate)
+                  </p>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table class="maint-table scooter-rate-table">
+                  <thead>
+                    <tr>
+                      <th>Speed Mode</th>
+                      <th>km / 1% Batt</th>
+                      <th>Full Range</th>
+                      <th>Cost / km</th>
+                      <th>Active</th>
+                    </tr>
+                  </thead>
+                  <tbody id="scooter-rate-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="card" aria-labelledby="scooter-trip-compare-heading">
+              <div class="card-header">
+                <div>
+                  <h2 id="scooter-trip-compare-heading">Trip Cost Simulator (Scooter vs. Raize)</h2>
+                  <p class="card-sub">Compare electricity vs. gas + Raize wear rate for any distance</p>
+                </div>
+                <button type="button" id="use-latest-raize-btn" class="btn-ghost">
+                  Use Latest Raize Trip
+                </button>
+              </div>
+
+              <div class="form-row two-col">
+                <div class="field">
+                  <label for="compare-distance-km">Trip Distance</label>
+                  <div class="input-unit">
+                    <input
+                      type="number"
+                      id="compare-distance-km"
+                      step="0.1"
+                      min="0.1"
+                      placeholder="e.g. 9.66"
+                      inputmode="decimal"
+                    />
+                    <span class="unit">km</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="compare-raize-kml">Raize Avg (km/L)</label>
+                  <div class="input-unit">
+                    <input
+                      type="number"
+                      id="compare-raize-kml"
+                      step="0.1"
+                      min="0.1"
+                      value="9.5"
+                      inputmode="decimal"
+                    />
+                    <span class="unit">km/L</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="compare-cards" aria-live="polite">
+                <div class="compare-box scooter">
+                  <span class="preview-label">PrismZ1 Scooter (<span id="compare-mode-name">Speed 1</span>)</span>
+                  <strong id="compare-scooter-cost" class="scooter-big">--</strong>
+                  <span id="compare-scooter-batt" class="preview-sub">Uses --% battery</span>
+                </div>
+                <div class="compare-box raize">
+                  <span class="preview-label">Toyota Raize (Gas + Maint.)</span>
+                  <strong id="compare-raize-cost" class="preview-value">--</strong>
+                  <span id="compare-raize-savings" class="preview-sub">Enter distance to compare</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -636,6 +821,6 @@
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     crossorigin=""
   ></script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

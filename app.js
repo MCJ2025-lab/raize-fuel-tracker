@@ -5,9 +5,30 @@
   const MAINT_ITEMS_KEY = "raize_maint_items_v1";
   const ACTIVE_TRACK_KEY = "raize_active_track_v1";
   const MAP_THEME_KEY = "raize_map_theme_v1";
+  const SCOOTER_KWH_KEY = "prismz1_kwh_rate_v1";
+  const SCOOTER_MODE_KEY = "prismz1_speed_mode_v1";
+  const SCOOTER_HISTORY_KEY = "prismz1-history";
   const SUPABASE_URL = "https://gnnrniugwtlubqisfnhv.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_FTIZEXxkAW586GlazEVb3Q_21U0txm7";
   const RAIZE_TANK_LITERS = 36;
+
+  // PrismZ1 Electric Scooter calibration & constants (from prismz1-app)
+  const SCOOTER_CALIBRATION = [
+    [0, 228],
+    [43, 130],
+    [73, 62],
+    [100, 0],
+  ];
+  const SCOOTER_BUFFER_MINUTES = 30;
+  const SCOOTER_DEFAULT_KWH_RATE = 14.98;
+  const SCOOTER_DEFAULT_FULL_COST = 23.63;
+  const SCOOTER_MODES = {
+    1: { label: "Speed 1", kmPerPct: 0.271 },
+    2: { label: "Speed 2", kmPerPct: 0.258 },
+    3: { label: "Speed 3", kmPerPct: 0.278 },
+    40: { label: "40 Odo", kmPerPct: 0.875 },
+  };
+  const SCOOTER_MODE_ORDER = ["1", "2", "3", "40"];
   const MAX_ACCEPTABLE_ACCURACY_M = 60;
   const MIN_STEP_KM = 0.008;
   const GAP_SNAP_MIN_KM = 0.2;
@@ -108,6 +129,7 @@
   const previewMaintRateEl = document.getElementById("preview-maint-rate");
   const previewTotalCostEl = document.getElementById("preview-total-cost");
   const previewAllInKmEl = document.getElementById("preview-allin-km");
+  const previewScooterCompareEl = document.getElementById("preview-scooter-compare");
   const previewSplitWrap = document.getElementById("preview-split-wrap");
   const previewGasBar = document.getElementById("preview-gas-bar");
   const previewMaintBar = document.getElementById("preview-maint-bar");
@@ -170,6 +192,7 @@
   const statMaintCostEl = document.getElementById("stat-maint-cost");
   const statTotalCostEl = document.getElementById("stat-total-cost");
   const statAllInKmEl = document.getElementById("stat-allin-km");
+  const statScooterCompareEl = document.getElementById("stat-scooter-compare");
   const statGasBarEl = document.getElementById("stat-gas-bar");
   const statMaintBarEl = document.getElementById("stat-maint-bar");
 
@@ -179,6 +202,31 @@
   const emptyStateEl = document.getElementById("empty-state");
   const tableWrapEl = document.getElementById("table-wrap");
   const tripTbody = document.getElementById("trip-tbody");
+
+  // Scooter tab elements
+  const scooterBatteryInput = document.getElementById("scooter-battery-pct");
+  const scooterKwhRateInput = document.getElementById("scooter-kwh-rate");
+  const scooterModeButtons = document.querySelectorAll("#scooter-mode-buttons .mode-btn");
+  const scooterActiveModePill = document.getElementById("scooter-active-mode-pill");
+  const scooterCalcBtn = document.getElementById("scooter-calc-btn");
+  const scooterClearBtn = document.getElementById("scooter-clear-btn");
+  const scooterChargeTimeEl = document.getElementById("scooter-charge-time");
+  const scooterFinishAtEl = document.getElementById("scooter-finish-at");
+  const scooterChargeCostEl = document.getElementById("scooter-charge-cost");
+  const scooterChargeRateLabelEl = document.getElementById("scooter-charge-rate-label");
+  const scooterRangeLabelEl = document.getElementById("scooter-range-label");
+  const scooterRemainingRangeEl = document.getElementById("scooter-remaining-range");
+  const scooterCheckHistoryEl = document.getElementById("scooter-check-history");
+  const scooterFullChargeCostEl = document.getElementById("scooter-full-charge-cost");
+  const scooterRateTbody = document.getElementById("scooter-rate-tbody");
+  const compareDistanceInput = document.getElementById("compare-distance-km");
+  const compareRaizeKmlInput = document.getElementById("compare-raize-kml");
+  const useLatestRaizeBtn = document.getElementById("use-latest-raize-btn");
+  const compareModeNameEl = document.getElementById("compare-mode-name");
+  const compareScooterCostEl = document.getElementById("compare-scooter-cost");
+  const compareScooterBattEl = document.getElementById("compare-scooter-batt");
+  const compareRaizeCostEl = document.getElementById("compare-raize-cost");
+  const compareRaizeSavingsEl = document.getElementById("compare-raize-savings");
 
   // Modal elements
   const routeModalEl = document.getElementById("route-modal");
@@ -193,6 +241,9 @@
 
   let trips = loadJsonArray(STORAGE_KEY, []);
   let maintItems = loadMaintItems();
+  let scooterHistory = loadJsonArray(SCOOTER_HISTORY_KEY, []);
+  let scooterKwhRate = loadScooterKwhRate();
+  let scooterMode = loadScooterMode();
   let editingId = null;
   let attachedRoute = null;
   let activeFilter = "all";
@@ -305,10 +356,85 @@
       } else {
         maintRateInput.value = computeMaintWearRate(maintItems).toFixed(2);
       }
+      scooterKwhRateInput.value = scooterKwhRate.toFixed(2);
     } catch {
       maintRateInput.value = computeMaintWearRate(maintItems).toFixed(2);
+      scooterKwhRateInput.value = scooterKwhRate.toFixed(2);
     }
     syncHeaderWearRate();
+  }
+
+  function loadScooterKwhRate() {
+    try {
+      const saved = Number.parseFloat(localStorage.getItem(SCOOTER_KWH_KEY));
+      return Number.isFinite(saved) && saved > 0 ? saved : SCOOTER_DEFAULT_KWH_RATE;
+    } catch {
+      return SCOOTER_DEFAULT_KWH_RATE;
+    }
+  }
+
+  function loadScooterMode() {
+    try {
+      const saved = localStorage.getItem(SCOOTER_MODE_KEY);
+      return saved && SCOOTER_MODES[saved] ? saved : "1";
+    } catch {
+      return "1";
+    }
+  }
+
+  function interpolateScooterMinutes(pct) {
+    for (let i = 0; i < SCOOTER_CALIBRATION.length - 1; i += 1) {
+      const [x0, y0] = SCOOTER_CALIBRATION[i];
+      const [x1, y1] = SCOOTER_CALIBRATION[i + 1];
+      if (pct >= x0 && pct <= x1) {
+        const t = (pct - x0) / (x1 - x0);
+        return y0 + t * (y1 - y0);
+      }
+    }
+    return 0;
+  }
+
+  function computeScooterChargeCost(pct, rate = scooterKwhRate) {
+    const safeRate = Number.isFinite(rate) && rate > 0 ? rate : SCOOTER_DEFAULT_KWH_RATE;
+    return ((100 - pct) / 100) * SCOOTER_DEFAULT_FULL_COST * (safeRate / SCOOTER_DEFAULT_KWH_RATE);
+  }
+
+  function computeScooterTripEstimate(distanceKm, mode = scooterMode, rate = scooterKwhRate) {
+    if (!(distanceKm > 0)) return null;
+    const modeInfo = SCOOTER_MODES[mode] || SCOOTER_MODES["1"];
+    const safeRate = Number.isFinite(rate) && rate > 0 ? rate : SCOOTER_DEFAULT_KWH_RATE;
+    const fullRangeKm = 100 * modeInfo.kmPerPct;
+    const fullChargeCost = SCOOTER_DEFAULT_FULL_COST * (safeRate / SCOOTER_DEFAULT_KWH_RATE);
+    const battPctUsed = distanceKm / modeInfo.kmPerPct;
+    const cost = (distanceKm / fullRangeKm) * fullChargeCost;
+    const costPerKm = fullChargeCost / fullRangeKm;
+    return {
+      modeLabel: modeInfo.label,
+      fullRangeKm,
+      battPctUsed,
+      cost,
+      costPerKm,
+    };
+  }
+
+  function formatScooterDurationSpaced(totalMinutes) {
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = Math.round(totalMinutes % 60);
+    return `${hours} H ${String(minutes).padStart(2, "0")} M`;
+  }
+
+  function formatScooterDurationCompact(totalMinutes) {
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = Math.round(totalMinutes % 60);
+    return `${hours}H ${String(minutes).padStart(2, "0")}M`;
+  }
+
+  function formatClock12(date) {
+    let hours = date.getHours();
+    const minutes = date.getMinutes();
+    const ampm = hours >= 12 ? "PM" : "AM";
+    hours = hours % 12 || 12;
+    return `${hours}:${String(minutes).padStart(2, "0")} ${ampm}`;
   }
 
   function syncHeaderWearRate() {
@@ -455,8 +581,22 @@
       previewMaintCostEl.textContent = "--";
       previewTotalCostEl.textContent = "--";
       previewAllInKmEl.textContent = "All-in: -- / km";
+      previewScooterCompareEl.hidden = true;
       previewSplitWrap.hidden = true;
       return;
+    }
+
+    const scooterEst = computeScooterTripEstimate(distanceKm);
+    if (scooterEst) {
+      let compareText = `If PrismZ1 Scooter (${scooterEst.modeLabel} @ ${formatPeso(scooterKwhRate)}/kWh): ${formatPeso(scooterEst.cost)}`;
+      if (result.gasCost !== null) {
+        const diff = result.gasCost - scooterEst.cost;
+        compareText += diff >= 0 ? ` (save ${formatPeso(diff)} vs gas)` : "";
+      }
+      previewScooterCompareEl.textContent = compareText;
+      previewScooterCompareEl.hidden = false;
+    } else {
+      previewScooterCompareEl.hidden = true;
     }
 
     previewMaintCostEl.textContent = formatPeso(result.maintCost);
@@ -1325,6 +1465,18 @@
     statTotalCostEl.textContent = formatPeso(trueOperatingTotal);
     statAllInKmEl.textContent = `All-in: ${formatPeso(allInPerKm)} / km`;
 
+    const totalScooterEst = computeScooterTripEstimate(totals.distance);
+    if (totalScooterEst && totals.distance > 0) {
+      const refCost = totals.gasCost > 0 ? totals.gasCost : trueOperatingTotal;
+      const saved = refCost - totalScooterEst.cost;
+      statScooterCompareEl.textContent =
+        saved > 0
+          ? `If PrismZ1 (${totalScooterEst.modeLabel}): ${formatPeso(totalScooterEst.cost)} · save ${formatPeso(saved)}`
+          : `If PrismZ1 (${totalScooterEst.modeLabel}): ${formatPeso(totalScooterEst.cost)}`;
+    } else {
+      statScooterCompareEl.textContent = "If Scooter: ₱0.00";
+    }
+
     updateSplitBar(totals.gasCost, totals.maintCost, statGasBarEl, statMaintBarEl);
   }
 
@@ -1512,6 +1664,30 @@
         tdTotal.textContent = "—";
       }
 
+      // Comparison if driven with PrismZ1 Electric Scooter
+      const tdScooter = document.createElement("td");
+      tdScooter.dataset.label = "If Scooter";
+      const scooterEst = computeScooterTripEstimate(trip.distanceKm);
+      if (scooterEst) {
+        const sMain = document.createElement("span");
+        sMain.className = "scooter-cell-main";
+        sMain.textContent = formatPeso(scooterEst.cost);
+        const sSub = document.createElement("span");
+        sSub.className = "scooter-cell-sub";
+        if (trip.cost !== null && Number.isFinite(trip.cost)) {
+          const saved = trip.cost - scooterEst.cost;
+          sSub.textContent =
+            saved >= 0
+              ? `Save ${formatPeso(saved)}`
+              : `${scooterEst.battPctUsed.toFixed(0)}% batt`;
+        } else {
+          sSub.textContent = `~${scooterEst.battPctUsed.toFixed(0)}% batt`;
+        }
+        tdScooter.append(sMain, sSub);
+      } else {
+        tdScooter.textContent = "—";
+      }
+
       // Actions
       const tdActions = document.createElement("td");
       const actionsWrap = document.createElement("div");
@@ -1541,7 +1717,7 @@
       actionsWrap.append(editBtn, deleteBtn);
       tdActions.append(actionsWrap);
 
-      tr.append(tdDate, tdAvg, tdDist, tdFuel, tdGasCost, tdMaint, tdTotal, tdActions);
+      tr.append(tdDate, tdAvg, tdDist, tdFuel, tdGasCost, tdMaint, tdTotal, tdScooter, tdActions);
       tripTbody.append(tr);
     }
   }
@@ -1755,6 +1931,7 @@
       "Maintenance Cost",
       "True Operating Cost",
       "All-In Cost / km",
+      "If PrismZ1 Scooter",
       "Places Visited",
       "Note",
     ];
@@ -1767,6 +1944,7 @@
       const totalCost = t.totalCost ?? (t.cost !== null ? t.cost + maintCost : null);
       const allIn =
         t.allInPerKm ?? (totalCost !== null && t.distanceKm > 0 ? totalCost / t.distanceKm : null);
+      const scooterEst = computeScooterTripEstimate(t.distanceKm);
       return [
         t.date,
         t.time,
@@ -1782,6 +1960,7 @@
         maintCost.toFixed(2),
         totalCost !== null ? totalCost.toFixed(2) : "",
         allIn !== null ? allIn.toFixed(2) : "",
+        scooterEst ? scooterEst.cost.toFixed(2) : "",
         t.route?.places?.length ? t.route.places.map((p) => p.name).join(" -> ") : "",
         t.note || "",
       ];
@@ -2212,6 +2391,8 @@
       last_fuel_price: Number.isFinite(priceVal) && priceVal >= 0 ? priceVal : null,
       maint_rate: Number.isFinite(rateVal) && rateVal >= 0 ? rateVal : 1.6,
       maint_items: maintItems,
+      kwh_rate: scooterKwhRate,
+      scooter_mode: scooterMode,
       updated_at: new Date().toISOString(),
     };
     await supabaseClient.from("raize_settings").upsert(payload, { onConflict: "user_id" });
@@ -2285,6 +2466,17 @@
           priceInput.value = String(remoteSettings.last_fuel_price);
           localStorage.setItem(LAST_PRICE_KEY, priceInput.value);
         }
+        if (remoteSettings.kwh_rate !== null && Number.isFinite(Number(remoteSettings.kwh_rate)) && Number(remoteSettings.kwh_rate) > 0) {
+          scooterKwhRate = Number(remoteSettings.kwh_rate);
+          scooterKwhRateInput.value = scooterKwhRate.toFixed(2);
+          localStorage.setItem(SCOOTER_KWH_KEY, String(scooterKwhRate));
+        }
+        if (remoteSettings.scooter_mode && SCOOTER_MODES[remoteSettings.scooter_mode]) {
+          scooterMode = remoteSettings.scooter_mode;
+          localStorage.setItem(SCOOTER_MODE_KEY, scooterMode);
+        }
+        renderScooterUi();
+        renderAll();
         updatePreview();
       } else if (!settingsErr && !remoteSettings) {
         await pushSettingsToCloud();
@@ -2454,11 +2646,261 @@
     }
   });
 
+  // --- PrismZ1 Electric Scooter UI & Logic ---
+  function renderScooterModeUi() {
+    const modeInfo = SCOOTER_MODES[scooterMode] || SCOOTER_MODES["1"];
+    scooterActiveModePill.textContent = modeInfo.label;
+    scooterRangeLabelEl.textContent = `Remaining Range (${modeInfo.label})`;
+    compareModeNameEl.textContent = modeInfo.label;
+    scooterModeButtons.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mode === scooterMode);
+    });
+    updateScooterRemainingRange();
+  }
+
+  function updateScooterRemainingRange() {
+    const raw = scooterBatteryInput.value.trim();
+    const pct = Number.parseFloat(raw);
+    const modeInfo = SCOOTER_MODES[scooterMode] || SCOOTER_MODES["1"];
+    if (raw !== "" && Number.isFinite(pct) && pct >= 0 && pct <= 100) {
+      scooterRemainingRangeEl.textContent = `${(pct * modeInfo.kmPerPct).toFixed(2)} km`;
+    } else {
+      scooterRemainingRangeEl.textContent = "-- km";
+    }
+  }
+
+  function renderScooterRateTable() {
+    const fullChargeCost = SCOOTER_DEFAULT_FULL_COST * (scooterKwhRate / SCOOTER_DEFAULT_KWH_RATE);
+    scooterFullChargeCostEl.textContent = formatPeso(fullChargeCost);
+    scooterChargeRateLabelEl.textContent = `@ ${formatPeso(scooterKwhRate)}/kWh`;
+
+    scooterRateTbody.replaceChildren();
+    for (const modeKey of SCOOTER_MODE_ORDER) {
+      const info = SCOOTER_MODES[modeKey];
+      const fullRange = 100 * info.kmPerPct;
+      const costPerKm = fullChargeCost / fullRange;
+      const isActive = scooterMode === modeKey;
+
+      const tr = document.createElement("tr");
+
+      const tdName = document.createElement("td");
+      tdName.textContent = info.label;
+
+      const tdKmPct = document.createElement("td");
+      tdKmPct.textContent = `${info.kmPerPct.toFixed(3)} km`;
+
+      const tdRange = document.createElement("td");
+      tdRange.textContent = `${fullRange.toFixed(1)} km`;
+
+      const tdCost = document.createElement("td");
+      tdCost.textContent = `${formatPeso(costPerKm)}/km`;
+
+      const tdPick = document.createElement("td");
+      const pickBtn = document.createElement("button");
+      pickBtn.type = "button";
+      pickBtn.className = `mode-select-chip ${isActive ? "active" : ""}`;
+      pickBtn.textContent = isActive ? "Selected" : "Use";
+      pickBtn.addEventListener("click", () => setScooterMode(modeKey));
+      tdPick.append(pickBtn);
+
+      tr.append(tdName, tdKmPct, tdRange, tdCost, tdPick);
+      scooterRateTbody.append(tr);
+    }
+  }
+
+  function renderScooterHistory() {
+    scooterCheckHistoryEl.replaceChildren();
+    if (!scooterHistory.length) {
+      const p = document.createElement("p");
+      p.className = "card-sub";
+      p.textContent = "No battery checks yet.";
+      scooterCheckHistoryEl.append(p);
+      return;
+    }
+    for (const item of scooterHistory) {
+      const card = document.createElement("div");
+      card.className = "scooter-check-item";
+
+      const meta = document.createElement("div");
+      meta.className = "scooter-check-meta";
+      meta.textContent = `${item.timestamp} - ${item.pct}%`;
+
+      const dur = document.createElement("div");
+      dur.className = "scooter-check-dur";
+      dur.textContent = item.durationLabel;
+
+      const fin = document.createElement("div");
+      fin.className = "scooter-check-meta";
+      fin.textContent = `(${item.finishLabel})`;
+
+      card.append(meta, dur, fin);
+      scooterCheckHistoryEl.append(card);
+    }
+  }
+
+  function updateScooterTripSimulator() {
+    const dist = Number.parseFloat(compareDistanceInput.value);
+    const kml = Number.parseFloat(compareRaizeKmlInput.value);
+    const gasPrice = Number.parseFloat(priceInput.value) || 62.5;
+    const maintRate = Number.parseFloat(maintRateInput.value) || 1.6;
+
+    const scooterEst = computeScooterTripEstimate(dist);
+    if (!scooterEst) {
+      compareScooterCostEl.textContent = "--";
+      compareScooterBattEl.textContent = "Uses --% battery";
+      compareRaizeCostEl.textContent = "--";
+      compareRaizeSavingsEl.textContent = "Enter distance to compare";
+      return;
+    }
+
+    compareScooterCostEl.textContent = formatPeso(scooterEst.cost);
+    compareScooterBattEl.textContent = `Uses ${scooterEst.battPctUsed.toFixed(1)}% battery (${formatPeso(scooterEst.costPerKm)}/km)`;
+
+    if (Number.isFinite(kml) && kml > 0) {
+      const raizeCosts = computeOperatingCosts(dist, kml, gasPrice, maintRate);
+      compareRaizeCostEl.textContent = formatPeso(raizeCosts.totalCost);
+      const savedTotal = raizeCosts.totalCost - scooterEst.cost;
+      const savedGas = raizeCosts.gasCost - scooterEst.cost;
+      compareRaizeSavingsEl.textContent =
+        savedTotal >= 0
+          ? `Scooter saves ${formatPeso(savedTotal)} total (${formatPeso(savedGas)} vs gas @ ${formatPeso(gasPrice)}/L)`
+          : `Gas ${formatPeso(raizeCosts.gasCost)} + Maint ${formatPeso(raizeCosts.maintCost)}`;
+    } else {
+      compareRaizeCostEl.textContent = "--";
+      compareRaizeSavingsEl.textContent = "Enter Raize km/L to compare";
+    }
+  }
+
+  function renderScooterUi() {
+    renderScooterModeUi();
+    renderScooterRateTable();
+    renderScooterHistory();
+    updateScooterTripSimulator();
+  }
+
+  function setScooterMode(nextMode) {
+    if (!SCOOTER_MODES[nextMode]) return;
+    scooterMode = nextMode;
+    try {
+      localStorage.setItem(SCOOTER_MODE_KEY, scooterMode);
+    } catch {
+      // Ignore storage failures
+    }
+    scheduleSettingsSync();
+    renderScooterUi();
+    renderAll();
+    updatePreview();
+  }
+
+  function calculateScooterCharge() {
+    const rawPct = scooterBatteryInput.value.trim();
+    const pct = Number.parseFloat(rawPct);
+    if (rawPct === "" || !Number.isFinite(pct) || pct < 0 || pct > 100) {
+      showToast("Enter a battery percentage between 0 and 100");
+      scooterBatteryInput.focus();
+      return;
+    }
+
+    const rate = Number.parseFloat(scooterKwhRateInput.value);
+    if (!Number.isFinite(rate) || rate <= 0) {
+      showToast("Enter a valid electricity rate (₱/kWh)");
+      scooterKwhRateInput.focus();
+      return;
+    }
+
+    const baseMin = interpolateScooterMinutes(pct);
+    const totalMin = baseMin + SCOOTER_BUFFER_MINUTES;
+    const chargeCost = Math.round(computeScooterChargeCost(pct, rate) * 100) / 100;
+    const now = new Date();
+    const finish = new Date(now.getTime() + totalMin * 60000);
+    const finishStr = formatClock12(finish);
+
+    scooterChargeTimeEl.textContent = formatScooterDurationSpaced(totalMin);
+    scooterFinishAtEl.textContent = `Finishes at ${finishStr}`;
+    scooterChargeCostEl.textContent = formatPeso(chargeCost);
+    scooterChargeRateLabelEl.textContent = `@ ${formatPeso(rate)}/kWh`;
+    updateScooterRemainingRange();
+
+    scooterHistory = [
+      {
+        id: Date.now(),
+        pct,
+        timestamp: formatClock12(now),
+        durationLabel: formatScooterDurationCompact(totalMin),
+        finishLabel: finishStr,
+      },
+      ...scooterHistory,
+    ].slice(0, 4);
+
+    try {
+      localStorage.setItem(SCOOTER_HISTORY_KEY, JSON.stringify(scooterHistory));
+    } catch {
+      // Ignore storage failures
+    }
+    renderScooterHistory();
+  }
+
+  scooterModeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => setScooterMode(btn.dataset.mode));
+  });
+
+  scooterBatteryInput.addEventListener("input", updateScooterRemainingRange);
+  scooterBatteryInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      calculateScooterCharge();
+    }
+  });
+
+  scooterKwhRateInput.addEventListener("input", () => {
+    const val = Number.parseFloat(scooterKwhRateInput.value);
+    if (Number.isFinite(val) && val > 0) {
+      scooterKwhRate = val;
+      try {
+        localStorage.setItem(SCOOTER_KWH_KEY, String(scooterKwhRate));
+      } catch {
+        // Ignore storage failures
+      }
+      scheduleSettingsSync();
+      renderScooterRateTable();
+      updateScooterTripSimulator();
+      renderAll();
+      updatePreview();
+    }
+  });
+
+  scooterCalcBtn.addEventListener("click", calculateScooterCharge);
+  scooterClearBtn.addEventListener("click", () => {
+    scooterBatteryInput.value = "";
+    scooterChargeTimeEl.textContent = "-- H -- M";
+    scooterFinishAtEl.textContent = "Finishes at --:-- --";
+    scooterChargeCostEl.textContent = "--";
+    updateScooterRemainingRange();
+  });
+
+  [compareDistanceInput, compareRaizeKmlInput].forEach((inputEl) => {
+    inputEl.addEventListener("input", updateScooterTripSimulator);
+  });
+
+  useLatestRaizeBtn.addEventListener("click", () => {
+    if (!trips.length) {
+      showToast("No Raize trips logged yet");
+      return;
+    }
+    const latest = sortTripsNewestFirst(trips)[0];
+    compareDistanceInput.value = String(latest.distanceKm);
+    if (latest.avgKml !== null && Number.isFinite(latest.avgKml)) {
+      compareRaizeKmlInput.value = String(latest.avgKml);
+    }
+    updateScooterTripSimulator();
+  });
+
   // Initialize
   applyMapTheme(mapTheme);
   setCurrentDateTime();
   renderMaintTable();
   loadSavedInputs();
+  renderScooterUi();
   updatePreview();
   renderAll();
   restoreActiveTrackingIfAny();
