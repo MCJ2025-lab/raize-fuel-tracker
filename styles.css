@@ -134,6 +134,27 @@ body {
   box-shadow: 0 0 8px var(--good);
 }
 
+.sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.sync-dot.offline {
+  background: var(--warn);
+}
+
+.sync-dot.online {
+  background: var(--good);
+  box-shadow: 0 0 8px var(--good);
+}
+
+.sync-dot.syncing {
+  background: var(--info);
+  animation: pulse-live 1s ease-in-out infinite;
+}
+
 /* Mobile Segmented Tabs */
 .mobile-tabs {
   display: none;
@@ -1071,6 +1092,62 @@ button:disabled {
   z-index: 1200;
   max-width: calc(100vw - 32px);
   text-align: center;
+}
+
+/* Cloud Sync Modal */
+.sync-modal-card {
+  width: min(460px, 100%);
+}
+
+.auth-form,
+.sync-account-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.auth-message {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  background: var(--info-soft);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+}
+
+.auth-message.error {
+  background: rgba(248, 113, 113, 0.12);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fecaca;
+}
+
+.auth-message.success {
+  background: var(--good-soft);
+  border-color: rgba(34, 197, 94, 0.35);
+  color: #bbf7d0;
+}
+
+.sync-status-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+}
+
+.sync-email-text {
+  display: block;
+  font-size: 0.95rem;
+  word-break: break-word;
 }
 
 .sr-only {

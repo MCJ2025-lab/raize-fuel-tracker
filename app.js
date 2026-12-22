@@ -3,6 +3,8 @@
   const LAST_PRICE_KEY = "raize_last_fuel_price_v1";
   const LAST_MAINT_RATE_KEY = "raize_last_maint_rate_v1";
   const MAINT_ITEMS_KEY = "raize_maint_items_v1";
+  const SUPABASE_URL = "https://gnnrniugwtlubqisfnhv.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_FTIZEXxkAW586GlazEVb3Q_21U0txm7";
   const RAIZE_TANK_LITERS = 36;
   const MAX_ACCEPTABLE_ACCURACY_M = 60;
   const MIN_STEP_KM = 0.008;
@@ -61,7 +63,25 @@
   const tabHistoryCountEl = document.getElementById("tab-history-count");
   const headerWearBtn = document.getElementById("header-wear-btn");
   const headerWearRateEl = document.getElementById("header-wear-rate");
+  const headerSyncBtn = document.getElementById("header-sync-btn");
+  const headerSyncDotEl = document.getElementById("header-sync-dot");
+  const headerSyncLabelEl = document.getElementById("header-sync-label");
   const toastEl = document.getElementById("toast");
+
+  // Sync modal elements
+  const syncModalEl = document.getElementById("sync-modal");
+  const closeSyncModalBtn = document.getElementById("close-sync-modal-btn");
+  const authForm = document.getElementById("auth-form");
+  const authEmailInput = document.getElementById("auth-email");
+  const authPasswordInput = document.getElementById("auth-password");
+  const authSigninBtn = document.getElementById("auth-signin-btn");
+  const authSignupBtn = document.getElementById("auth-signup-btn");
+  const authMessageEl = document.getElementById("auth-message");
+  const syncAccountPanel = document.getElementById("sync-account-panel");
+  const syncUserEmailEl = document.getElementById("sync-user-email");
+  const syncLastUpdatedEl = document.getElementById("sync-last-updated");
+  const syncNowBtn = document.getElementById("sync-now-btn");
+  const authSignoutBtn = document.getElementById("auth-signout-btn");
 
   // Form elements
   const form = document.getElementById("trip-form");
@@ -147,6 +167,16 @@
   let attachedRoute = null;
   let activeFilter = "all";
   let toastTimer = null;
+
+  // Cloud sync state
+  const supabaseClient =
+    window.supabase && typeof window.supabase.createClient === "function"
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
+      : null;
+  let currentUser = null;
+  let isSyncing = false;
+  let lastSyncAt = 0;
+  let settingsSyncTimer = null;
 
   // Live tracker state
   let trackingState = null;
@@ -502,6 +532,7 @@
     } catch {
       // Ignore storage write failures
     }
+    scheduleSettingsSync();
     updatePreview();
   }
 
@@ -921,6 +952,7 @@
     trips.push(tripRecord);
     saveTrips();
     renderAll();
+    cloudUpsertTrip(tripRecord);
 
     startTrackBtn.disabled = false;
     setTrackerStatus("idle");
@@ -1346,6 +1378,7 @@
     }
     saveTrips();
     renderAll();
+    cloudDeleteTrip(id);
     showToast("Trip deleted");
   }
 
@@ -1496,6 +1529,8 @@
 
     saveTrips();
     renderAll();
+    cloudUpsertTrip(tripRecord);
+    scheduleSettingsSync();
     resetFormToNew({ keepDefaults: true });
     showToast(wasEditing ? "Trip updated" : "Trip saved to History");
   });
@@ -1512,6 +1547,7 @@
         } catch {
           // Ignore storage write failures
         }
+        scheduleSettingsSync();
       }
       updatePreview();
     });
@@ -1574,6 +1610,7 @@
       saveTrips();
       resetFormToNew({ keepDefaults: true });
       renderAll();
+      cloudClearAllTrips();
       showToast("All trips cleared");
     }
   });
@@ -1586,6 +1623,381 @@
     if (event.key === "Escape" && !routeModalEl.hidden) {
       closeRouteModal();
     }
+    if (event.key === "Escape" && !syncModalEl.hidden) {
+      closeSyncModal();
+    }
+  });
+
+  // --- Supabase Cloud Sync ---
+  function setSyncIndicator(state, label) {
+    headerSyncDotEl.classList.remove("offline", "online", "syncing");
+    headerSyncDotEl.classList.add(state);
+    headerSyncLabelEl.textContent = label;
+  }
+
+  function setAuthMessage(message, type = "info") {
+    if (!message) {
+      authMessageEl.hidden = true;
+      authMessageEl.textContent = "";
+      authMessageEl.classList.remove("error", "success");
+      return;
+    }
+    authMessageEl.textContent = message;
+    authMessageEl.classList.remove("error", "success");
+    if (type === "error" || type === "success") {
+      authMessageEl.classList.add(type);
+    }
+    authMessageEl.hidden = false;
+  }
+
+  function openSyncModal() {
+    setAuthMessage("");
+    syncModalEl.hidden = false;
+    if (!currentUser) {
+      authEmailInput.focus();
+    }
+  }
+
+  function closeSyncModal() {
+    syncModalEl.hidden = true;
+  }
+
+  function updateSyncModalUi() {
+    const signedIn = Boolean(currentUser);
+    authForm.hidden = signedIn;
+    syncAccountPanel.hidden = !signedIn;
+    if (signedIn) {
+      syncUserEmailEl.textContent = currentUser.email || currentUser.id;
+      setSyncIndicator("online", "Cloud Sync: On");
+    } else {
+      setSyncIndicator("offline", "Cloud Sync: Off");
+    }
+  }
+
+  function tripToDbRow(trip, userId) {
+    return {
+      user_id: userId,
+      client_id: String(trip.id),
+      trip_date: trip.date,
+      trip_time: trip.time,
+      avg_kml: trip.avgKml !== null && Number.isFinite(trip.avgKml) ? trip.avgKml : null,
+      distance_km: trip.distanceKm,
+      liters_used:
+        trip.litersUsed !== null && Number.isFinite(trip.litersUsed) ? trip.litersUsed : null,
+      fuel_price: Number.isFinite(trip.fuelPrice) ? trip.fuelPrice : 0,
+      gas_cost: trip.cost !== null && Number.isFinite(trip.cost) ? trip.cost : null,
+      gas_per_km: trip.gasPerKm !== null && Number.isFinite(trip.gasPerKm) ? trip.gasPerKm : null,
+      maint_rate: Number.isFinite(trip.maintRate) ? trip.maintRate : 1.6,
+      maint_cost: Number.isFinite(trip.maintCost) ? trip.maintCost : 0,
+      total_cost: trip.totalCost !== null && Number.isFinite(trip.totalCost) ? trip.totalCost : null,
+      all_in_per_km:
+        trip.allInPerKm !== null && Number.isFinite(trip.allInPerKm) ? trip.allInPerKm : null,
+      note: trip.note || "",
+      route: trip.route || null,
+      updated_at: new Date().toISOString(),
+    };
+  }
+
+  function dbRowToTrip(row) {
+    return {
+      id: row.client_id,
+      date: String(row.trip_date).slice(0, 10),
+      time: String(row.trip_time).slice(0, 5),
+      avgKml: row.avg_kml !== null ? Number(row.avg_kml) : null,
+      distanceKm: Number(row.distance_km),
+      litersUsed: row.liters_used !== null ? Number(row.liters_used) : null,
+      fuelPrice: Number(row.fuel_price || 0),
+      cost: row.gas_cost !== null ? Number(row.gas_cost) : null,
+      gasPerKm: row.gas_per_km !== null ? Number(row.gas_per_km) : null,
+      maintRate: Number(row.maint_rate ?? 1.6),
+      maintCost: Number(row.maint_cost ?? 0),
+      totalCost: row.total_cost !== null ? Number(row.total_cost) : null,
+      allInPerKm: row.all_in_per_km !== null ? Number(row.all_in_per_km) : null,
+      note: row.note || "",
+      route: row.route || undefined,
+    };
+  }
+
+  async function cloudUpsertTrip(trip) {
+    if (!supabaseClient || !currentUser) return;
+    setSyncIndicator("syncing", "Syncing...");
+    const { error } = await supabaseClient
+      .from("raize_trips")
+      .upsert(tripToDbRow(trip, currentUser.id), { onConflict: "user_id,client_id" });
+    if (error) {
+      setSyncIndicator("offline", "Sync Error");
+      showToast("Saved locally (cloud sync failed)");
+      return;
+    }
+    lastSyncAt = Date.now();
+    syncLastUpdatedEl.textContent = `Last synced at ${new Date().toLocaleTimeString()}`;
+    setSyncIndicator("online", "Cloud Sync: On");
+  }
+
+  async function cloudDeleteTrip(clientId) {
+    if (!supabaseClient || !currentUser) return;
+    setSyncIndicator("syncing", "Syncing...");
+    const { error } = await supabaseClient
+      .from("raize_trips")
+      .delete()
+      .eq("user_id", currentUser.id)
+      .eq("client_id", String(clientId));
+    if (error) {
+      setSyncIndicator("offline", "Sync Error");
+      return;
+    }
+    lastSyncAt = Date.now();
+    syncLastUpdatedEl.textContent = `Last synced at ${new Date().toLocaleTimeString()}`;
+    setSyncIndicator("online", "Cloud Sync: On");
+  }
+
+  async function cloudClearAllTrips() {
+    if (!supabaseClient || !currentUser) return;
+    setSyncIndicator("syncing", "Syncing...");
+    const { error } = await supabaseClient
+      .from("raize_trips")
+      .delete()
+      .eq("user_id", currentUser.id);
+    if (error) {
+      setSyncIndicator("offline", "Sync Error");
+      return;
+    }
+    lastSyncAt = Date.now();
+    syncLastUpdatedEl.textContent = `Last synced at ${new Date().toLocaleTimeString()}`;
+    setSyncIndicator("online", "Cloud Sync: On");
+  }
+
+  async function pushSettingsToCloud() {
+    if (!supabaseClient || !currentUser) return;
+    const rateVal = Number.parseFloat(maintRateInput.value);
+    const priceVal = Number.parseFloat(priceInput.value);
+    const payload = {
+      user_id: currentUser.id,
+      last_fuel_price: Number.isFinite(priceVal) && priceVal >= 0 ? priceVal : null,
+      maint_rate: Number.isFinite(rateVal) && rateVal >= 0 ? rateVal : 1.6,
+      maint_items: maintItems,
+      updated_at: new Date().toISOString(),
+    };
+    await supabaseClient.from("raize_settings").upsert(payload, { onConflict: "user_id" });
+  }
+
+  function scheduleSettingsSync() {
+    if (!supabaseClient || !currentUser) return;
+    if (settingsSyncTimer) window.clearTimeout(settingsSyncTimer);
+    settingsSyncTimer = window.setTimeout(pushSettingsToCloud, 600);
+  }
+
+  async function syncFromCloud({ pushLocal = true, notify = false } = {}) {
+    if (!supabaseClient || !currentUser || isSyncing) return;
+    isSyncing = true;
+    setSyncIndicator("syncing", "Syncing...");
+
+    try {
+      const { data: remoteRows, error: fetchErr } = await supabaseClient
+        .from("raize_trips")
+        .select("*")
+        .eq("user_id", currentUser.id)
+        .order("trip_date", { ascending: false })
+        .order("trip_time", { ascending: false });
+
+      if (fetchErr) throw fetchErr;
+
+      const remoteList = Array.isArray(remoteRows) ? remoteRows : [];
+      const remoteIds = new Set(remoteList.map((r) => r.client_id));
+
+      // Upload any local-only trips created before signing in
+      let mergedTrips = remoteList.map(dbRowToTrip);
+      if (pushLocal && trips.length > 0) {
+        const localOnly = trips.filter((t) => !remoteIds.has(String(t.id)));
+        if (localOnly.length > 0) {
+          const rowsToInsert = localOnly.map((t) => tripToDbRow(t, currentUser.id));
+          const { error: upsertErr } = await supabaseClient
+            .from("raize_trips")
+            .upsert(rowsToInsert, { onConflict: "user_id,client_id" });
+          if (!upsertErr) {
+            mergedTrips = [...mergedTrips, ...localOnly];
+          }
+        }
+      }
+
+      trips = mergedTrips;
+      saveTrips();
+      renderAll();
+
+      // Sync settings
+      const { data: remoteSettings, error: settingsErr } = await supabaseClient
+        .from("raize_settings")
+        .select("*")
+        .eq("user_id", currentUser.id)
+        .maybeSingle();
+
+      if (!settingsErr && remoteSettings) {
+        if (Array.isArray(remoteSettings.maint_items) && remoteSettings.maint_items.length === DEFAULT_MAINT_ITEMS.length) {
+          maintItems = remoteSettings.maint_items.map((item, idx) => ({
+            ...DEFAULT_MAINT_ITEMS[idx],
+            intervalKm: Number(item.intervalKm) > 0 ? Number(item.intervalKm) : DEFAULT_MAINT_ITEMS[idx].intervalKm,
+            cost: Number(item.cost) >= 0 ? Number(item.cost) : DEFAULT_MAINT_ITEMS[idx].cost,
+          }));
+          saveMaintItems();
+          renderMaintTable();
+        }
+        if (remoteSettings.maint_rate !== null && Number.isFinite(Number(remoteSettings.maint_rate))) {
+          maintRateInput.value = Number(remoteSettings.maint_rate).toFixed(2);
+          localStorage.setItem(LAST_MAINT_RATE_KEY, maintRateInput.value);
+        }
+        if (remoteSettings.last_fuel_price !== null && Number.isFinite(Number(remoteSettings.last_fuel_price))) {
+          priceInput.value = String(remoteSettings.last_fuel_price);
+          localStorage.setItem(LAST_PRICE_KEY, priceInput.value);
+        }
+        updatePreview();
+      } else if (!settingsErr && !remoteSettings) {
+        await pushSettingsToCloud();
+      }
+
+      lastSyncAt = Date.now();
+      syncLastUpdatedEl.textContent = `Last synced at ${new Date().toLocaleTimeString()}`;
+      setSyncIndicator("online", "Cloud Sync: On");
+      if (notify) showToast("Synced with Supabase");
+    } catch {
+      setSyncIndicator("offline", "Sync Error");
+      if (notify) showToast("Could not reach Supabase right now");
+    } finally {
+      isSyncing = false;
+    }
+  }
+
+  function initCloudSync() {
+    if (!supabaseClient) {
+      setSyncIndicator("offline", "Cloud Sync: Offline");
+      return;
+    }
+
+    supabaseClient.auth.onAuthStateChange((_event, session) => {
+      const nextUser = session?.user || null;
+      const changedUser = nextUser?.id !== currentUser?.id;
+      currentUser = nextUser;
+      updateSyncModalUi();
+      if (currentUser && changedUser) {
+        syncFromCloud({ pushLocal: true });
+      }
+    });
+
+    supabaseClient.auth.getSession().then(({ data }) => {
+      const nextUser = data?.session?.user || null;
+      const changedUser = nextUser?.id !== currentUser?.id;
+      currentUser = nextUser;
+      updateSyncModalUi();
+      if (currentUser && changedUser) {
+        syncFromCloud({ pushLocal: true });
+      }
+    });
+  }
+
+  headerSyncBtn.addEventListener("click", openSyncModal);
+  closeSyncModalBtn.addEventListener("click", closeSyncModal);
+  syncModalEl.addEventListener("click", (event) => {
+    if (event.target === syncModalEl) closeSyncModal();
+  });
+
+  authForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!supabaseClient) {
+      setAuthMessage("Supabase client unavailable offline.", "error");
+      return;
+    }
+    const email = authEmailInput.value.trim();
+    const password = authPasswordInput.value;
+    if (!email || !password) {
+      setAuthMessage("Please enter your email and password.", "error");
+      return;
+    }
+
+    authSigninBtn.disabled = true;
+    authSignupBtn.disabled = true;
+    setAuthMessage("Signing in...");
+
+    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+
+    authSigninBtn.disabled = false;
+    authSignupBtn.disabled = false;
+
+    if (error) {
+      setAuthMessage(error.message, "error");
+      return;
+    }
+
+    currentUser = data.user;
+    updateSyncModalUi();
+    closeSyncModal();
+    await syncFromCloud({ pushLocal: true, notify: true });
+  });
+
+  authSignupBtn.addEventListener("click", async () => {
+    if (!supabaseClient) {
+      setAuthMessage("Supabase client unavailable offline.", "error");
+      return;
+    }
+    const email = authEmailInput.value.trim();
+    const password = authPasswordInput.value;
+    if (!email || password.length < 6) {
+      setAuthMessage("Enter a valid email and a password of at least 6 characters.", "error");
+      return;
+    }
+
+    authSigninBtn.disabled = true;
+    authSignupBtn.disabled = true;
+    setAuthMessage("Creating account...");
+
+    const signUpOptions =
+      window.location.protocol === "http:" || window.location.protocol === "https:"
+        ? { emailRedirectTo: `${window.location.origin}${window.location.pathname}` }
+        : undefined;
+    const { data, error } = await supabaseClient.auth.signUp({
+      email,
+      password,
+      options: signUpOptions,
+    });
+
+    authSigninBtn.disabled = false;
+    authSignupBtn.disabled = false;
+
+    if (error) {
+      setAuthMessage(error.message, "error");
+      return;
+    }
+
+    if (data.session) {
+      currentUser = data.user;
+      updateSyncModalUi();
+      closeSyncModal();
+      await syncFromCloud({ pushLocal: true, notify: true });
+    } else {
+      setAuthMessage(
+        "Account created! Check your email inbox to confirm your address, then sign in.",
+        "success"
+      );
+    }
+  });
+
+  syncNowBtn.addEventListener("click", () => syncFromCloud({ pushLocal: true, notify: true }));
+
+  authSignoutBtn.addEventListener("click", async () => {
+    if (!supabaseClient) return;
+    await supabaseClient.auth.signOut();
+    currentUser = null;
+    updateSyncModalUi();
+    setAuthMessage("Signed out. Local trips remain cached on this device.", "info");
+    showToast("Signed out of Cloud Sync");
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (
+      document.visibilityState === "visible" &&
+      currentUser &&
+      Date.now() - lastSyncAt > 15000
+    ) {
+      syncFromCloud({ pushLocal: false });
+    }
   });
 
   // Initialize
@@ -1594,4 +2006,5 @@
   loadSavedInputs();
   updatePreview();
   renderAll();
+  initCloudSync();
 })();

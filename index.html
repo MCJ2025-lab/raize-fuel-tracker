@@ -36,6 +36,15 @@
           <span>Wear Rate: <strong id="header-wear-rate">₱1.60/km</strong></span>
           <span class="pill-arrow" aria-hidden="true">▾</span>
         </button>
+        <button
+          type="button"
+          class="tank-pill tank-pill-btn sync-pill"
+          id="header-sync-btn"
+          title="Sign in to sync trips across PC and phone"
+        >
+          <span class="sync-dot offline" id="header-sync-dot" aria-hidden="true"></span>
+          <span id="header-sync-label">Cloud Sync: Off</span>
+        </button>
       </div>
     </header>
 
@@ -417,9 +426,76 @@
     </div>
   </div>
 
+  <!-- Cloud Sync & Sign-In Modal -->
+  <div id="sync-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title" hidden>
+    <div class="modal-card sync-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="sync-modal-title">Cloud Sync (PC &amp; Phone)</h2>
+          <p class="card-sub">
+            Sign in with the same account on your phone and PC to sync all trips, GPS maps, and settings.
+          </p>
+        </div>
+        <button type="button" id="close-sync-modal-btn" class="btn-ghost" aria-label="Close sync settings">
+          Close
+        </button>
+      </div>
+
+      <!-- Signed-out view -->
+      <form id="auth-form" class="auth-form" novalidate>
+        <div class="field">
+          <label for="auth-email">Email</label>
+          <input
+            type="email"
+            id="auth-email"
+            autocomplete="email"
+            placeholder="you@example.com"
+            required
+          />
+        </div>
+        <div class="field">
+          <label for="auth-password">Password</label>
+          <input
+            type="password"
+            id="auth-password"
+            autocomplete="current-password"
+            minlength="6"
+            placeholder="At least 6 characters"
+            required
+          />
+        </div>
+        <p id="auth-message" class="auth-message" hidden></p>
+        <div class="auth-actions">
+          <button type="submit" id="auth-signin-btn" class="btn-primary">Sign In</button>
+          <button type="button" id="auth-signup-btn" class="btn-secondary">Create Account</button>
+        </div>
+      </form>
+
+      <!-- Signed-in view -->
+      <div id="sync-account-panel" class="sync-account-panel" hidden>
+        <div class="sync-status-card">
+          <div>
+            <span class="metric-label">Signed in as</span>
+            <strong id="sync-user-email" class="sync-email-text"></strong>
+          </div>
+          <span class="status-pill live">Synced</span>
+        </div>
+        <p id="sync-last-updated" class="card-sub"></p>
+        <div class="auth-actions">
+          <button type="button" id="sync-now-btn" class="btn-primary">Sync Now</button>
+          <button type="button" id="auth-signout-btn" class="btn-secondary">Sign Out</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <script
+    src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
+    crossorigin="anonymous"
+  ></script>
   <script
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     crossorigin=""
