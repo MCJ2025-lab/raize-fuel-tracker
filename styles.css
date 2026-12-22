@@ -271,6 +271,18 @@ body {
   color: var(--text-muted);
 }
 
+.tracker-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-xs {
+  padding: 4px 9px;
+  font-size: 0.74rem;
+  border-radius: 999px;
+}
+
 /* Live GPS Tracker */
 .status-pill {
   padding: 4px 10px;
@@ -434,14 +446,15 @@ body.map-fullscreen-open {
   background: #111622 !important;
 }
 
-[data-map-theme="dark"] .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9) saturate(0.85);
+[data-map-theme="dark"] .leaflet-container.raster-fallback .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.85);
 }
 
 .leaflet-control-attribution {
-  background: rgba(255, 255, 255, 0.86) !important;
-  color: #475569 !important;
-  font-size: 10px !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  color: #64748b !important;
+  font-size: 9px !important;
+  border-top-left-radius: 6px;
 }
 
 [data-map-theme="dark"] .leaflet-control-attribution {
@@ -453,28 +466,74 @@ body.map-fullscreen-open {
   color: #cbd5e1 !important;
 }
 
-/* Hide default Leaflet zoom buttons inside GMap shell to keep clean floating UI */
+/* Sleek GMap Clean (Voyager) vertical zoom pill at bottom-right */
 .gmap-shell .leaflet-control-zoom {
-  display: none;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16) !important;
+  margin-right: 12px !important;
+  margin-bottom: 24px !important;
 }
 
-/* Top Floating Pill */
+.gmap-shell.fullscreen .leaflet-control-zoom {
+  margin-bottom: 148px !important;
+}
+
+.gmap-shell .leaflet-control-zoom a {
+  width: 34px !important;
+  height: 34px !important;
+  line-height: 34px !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  color: #1f2937 !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+}
+
+.gmap-shell .leaflet-control-zoom a:last-child {
+  border-bottom: none !important;
+}
+
+.gmap-shell .leaflet-control-zoom a:hover {
+  background: #ffffff !important;
+  color: #1a73e8 !important;
+}
+
+.gmap-shell[data-map-theme="dark"] .leaflet-control-zoom {
+  border-color: var(--border) !important;
+}
+
+.gmap-shell[data-map-theme="dark"] .leaflet-control-zoom a {
+  background: rgba(23, 28, 38, 0.94) !important;
+  color: #e2e8f0 !important;
+  border-bottom-color: var(--border) !important;
+}
+
+.gmap-shell[data-map-theme="dark"] .leaflet-control-zoom a:hover {
+  background: #1e2432 !important;
+  color: #60a5fa !important;
+}
+
+/* Top Floating Pill (Option 1 Compact Centered Pill) */
 .gmap-top-pill {
   position: absolute;
   top: 12px;
-  left: 12px;
-  right: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 116px);
   z-index: 520;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 10px;
-  padding: 9px 14px;
+  padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.96);
   color: #1f2937;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.18);
-  font-size: 0.82rem;
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.14);
+  font-size: 0.79rem;
   font-weight: 600;
   backdrop-filter: blur(8px);
 }
@@ -560,6 +619,63 @@ body.map-fullscreen-open {
   color: #1a73e8;
 }
 
+.gmap-fab.traffic-on {
+  color: #16a34a;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.35), 0 3px 12px rgba(15, 23, 42, 0.2);
+}
+
+.gmap-shell[data-map-theme="dark"] .gmap-fab.traffic-on {
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.55);
+}
+
+.traffic-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.traffic-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+
+.traffic-chip.clear {
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+}
+
+.traffic-chip.moderate {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde047;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.traffic-chip.heavy {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.traffic-steps {
+  margin: 0 0 14px;
+  padding-left: 18px;
+  font-size: 0.83rem;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.traffic-steps a {
+  color: #60a5fa;
+  text-decoration: underline;
+}
+
 .gmap-shell[data-map-theme="dark"] .gmap-fab {
   background: rgba(23, 28, 38, 0.92);
   color: #e2e8f0;
@@ -570,19 +686,24 @@ body.map-fullscreen-open {
   color: #60a5fa;
 }
 
-/* Bottom-Left Floating Speedometer Badge */
+/* Bottom-Left Floating Speedometer Pill (Option 1 GMap Clean) */
 .gmap-speed-badge {
   position: absolute;
   left: 12px;
   bottom: 24px;
   z-index: 520;
-  padding: 8px 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.95);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
   color: #111827;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.2);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.14);
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  line-height: 1.1;
+  backdrop-filter: blur(8px);
 }
 
 .gmap-shell.fullscreen .gmap-speed-badge {
@@ -595,14 +716,23 @@ body.map-fullscreen-open {
   border: 1px solid var(--border);
 }
 
+.speed-icon {
+  color: #1f2937;
+  flex-shrink: 0;
+}
+
+.gmap-shell[data-map-theme="dark"] .speed-icon {
+  color: #e2e8f0;
+}
+
 .speed-now {
-  display: flex;
+  display: inline-flex;
   align-items: baseline;
   gap: 3px;
 }
 
 .speed-now strong {
-  font-size: 1.45rem;
+  font-size: 1.05rem;
   font-weight: 800;
 }
 
@@ -616,10 +746,16 @@ body.map-fullscreen-open {
   color: #94a3b8;
 }
 
+.speed-sep {
+  color: #94a3b8;
+  font-weight: 700;
+}
+
 .speed-avg {
-  margin-top: 2px;
+  margin-top: 0;
   font-size: 0.72rem;
   color: #4b5563;
+  white-space: nowrap;
 }
 
 .gmap-shell[data-map-theme="dark"] .speed-avg {
@@ -809,7 +945,8 @@ body.map-fullscreen-open {
   color: var(--text-muted);
 }
 
-input {
+input,
+.select-input {
   width: 100%;
   height: 42px;
   padding: 0 12px;
@@ -822,10 +959,16 @@ input {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-input:focus {
+input:focus,
+.select-input:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.select-input {
+  color-scheme: dark;
+  cursor: pointer;
 }
 
 input[type="date"],
@@ -1611,6 +1754,67 @@ button:disabled {
   background: #15803d;
 }
 
+.scooter-btn-start {
+  background: #16a34a;
+}
+
+.scooter-btn-start:hover:not(:disabled) {
+  background: #15803d;
+}
+
+.scooter-gmap .gmap-dot.live {
+  background: #16a34a;
+  box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.28);
+}
+
+.scooter-gmap .gmap-fab.active {
+  color: #16a34a;
+}
+
+.scooter-gmap[data-map-theme="dark"] .gmap-fab.active {
+  color: #4ade80;
+}
+
+.scooter-preview-box {
+  background: linear-gradient(180deg, rgba(34, 197, 94, 0.08), rgba(30, 36, 50, 0.9));
+  border-color: rgba(34, 197, 94, 0.28);
+}
+
+.scooter-preview-box .preview-item.scooter-highlight {
+  border-color: rgba(34, 197, 94, 0.4);
+  background: rgba(34, 197, 94, 0.1);
+}
+
+.scooter-preview-box .preview-item.scooter-highlight .preview-value {
+  color: #4ade80;
+}
+
+.scooter-stats-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.stat-card-scooter-accent {
+  border-color: rgba(34, 197, 94, 0.4);
+  background: linear-gradient(180deg, rgba(34, 197, 94, 0.1), var(--surface));
+}
+
+.stat-card-scooter-accent .stat-value {
+  color: #4ade80;
+}
+
+.scooter-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 650;
+  background: var(--good-soft);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  white-space: nowrap;
+}
+
 .scooter-results-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1769,6 +1973,10 @@ button:disabled {
   .stats-grid {
     grid-template-columns: repeat(3, 1fr);
   }
+
+  .scooter-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 /* Mobile Trip Cards (replaces wide 8-col table on phones) */
@@ -1877,7 +2085,8 @@ button:disabled {
     grid-template-columns: repeat(2, 1fr);
   }
 
-  .stat-card-accent {
+  .stat-card-accent,
+  .stat-card-scooter-accent {
     grid-column: 1 / -1;
   }
 

@@ -10,7 +10,12 @@
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     crossorigin=""
   />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <div class="app-shell">
@@ -69,13 +74,17 @@
       <div class="stack track-pane">
         <!-- Live GPS Location Tracker -->
         <section class="card tracker-card" aria-labelledby="tracker-heading">
-          <div class="card-header">
-            <div>
-              <h2 id="tracker-heading">Live Drive Map</h2>
-              <p class="card-sub">Keep screen visible or split-screen for continuous GPS</p>
+            <div class="card-header">
+              <div>
+                <h2 id="tracker-heading">Live Drive Map</h2>
+                <p class="card-sub">Keep screen visible or split-screen for continuous GPS</p>
+              </div>
+              <div class="tracker-header-right">
+                <button type="button" id="map-traffic-setup-btn" class="btn-ghost btn-xs" title="Configure free TomTom live traffic">Traffic</button>
+                <button type="button" id="map-expand-btn" class="btn-ghost btn-xs" aria-label="Maximize map view">Expand</button>
+                <span id="tracker-status-pill" class="status-pill idle">Idle</span>
+              </div>
             </div>
-            <span id="tracker-status-pill" class="status-pill idle">Idle</span>
-          </div>
 
           <!-- Interactive Expandable Map Shell (GMap-inspired) -->
           <div id="live-map-shell" class="gmap-shell" data-map-theme="light">
@@ -96,16 +105,16 @@
             <div class="gmap-fab-stack">
               <button
                 type="button"
-                id="map-expand-btn"
+                id="map-traffic-fab"
                 class="gmap-fab"
-                title="Maximize / restore map view"
-                aria-label="Maximize map view"
+                title="Toggle live traffic colors (Green / Yellow / Red)"
+                aria-label="Toggle live traffic overlay"
               >
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="15 3 21 3 21 9"></polyline>
-                  <polyline points="9 21 3 21 3 15"></polyline>
-                  <line x1="21" y1="3" x2="14" y2="10"></line>
-                  <line x1="3" y1="21" x2="10" y2="14"></line>
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="7" y="2" width="10" height="20" rx="3"></rect>
+                  <circle cx="12" cy="7" r="1.5" fill="currentColor"></circle>
+                  <circle cx="12" cy="12" r="1.5" fill="currentColor"></circle>
+                  <circle cx="12" cy="17" r="1.5" fill="currentColor"></circle>
                 </svg>
               </button>
               <button
@@ -136,14 +145,19 @@
               </button>
             </div>
 
-            <!-- Floating Speedometer Badge (GMap/Waze style) -->
+            <!-- Floating Speedometer Pill (Option 1 GMap Clean) -->
             <div class="gmap-speed-badge" aria-live="polite">
+              <svg class="speed-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 14l4-4"></path>
+                <path d="M3.34 19a10 10 0 1 1 17.32 0"></path>
+              </svg>
               <div class="speed-now">
                 <strong id="hud-current-speed">0</strong>
                 <span>km/h</span>
               </div>
+              <span class="speed-sep" aria-hidden="true">&middot;</span>
               <div class="speed-avg">
-                Avg <strong id="hud-avg-speed">0</strong> km/h
+                Avg <strong id="hud-avg-speed">0</strong>
               </div>
             </div>
 
@@ -518,8 +532,312 @@
       <!-- Dedicated PrismZ1 Electric Scooter Workspace -->
       <section class="scooter-pane" aria-label="PrismZ1 Electric Scooter">
         <div class="scooter-grid">
-          <!-- Left: Battery & Charge Calculator -->
+          <!-- Left: Live Ride Map, Log a Ride & Battery Calculator -->
           <div class="stack">
+            <!-- Live GPS Ride Tracker (PrismZ1 Scooter) -->
+            <section class="card tracker-card scooter-tracker-card" aria-labelledby="scooter-tracker-heading">
+              <div class="card-header">
+                <div>
+                  <h2 id="scooter-tracker-heading">Live Ride Map</h2>
+                  <p class="card-sub">Keep screen visible or split-screen for continuous GPS</p>
+                </div>
+                <div class="tracker-header-right">
+                  <button type="button" id="scooter-map-traffic-setup-btn" class="btn-ghost btn-xs" title="Configure free TomTom live traffic">Traffic</button>
+                  <button type="button" id="scooter-map-expand-btn" class="btn-ghost btn-xs" aria-label="Maximize scooter map view">Expand</button>
+                  <span id="scooter-tracker-status-pill" class="status-pill idle">Idle</span>
+                </div>
+              </div>
+
+              <!-- Interactive Expandable Map Shell (GMap-inspired) -->
+              <div id="scooter-live-map-shell" class="gmap-shell scooter-gmap" data-map-theme="light">
+                <!-- Top Floating Status Pill -->
+                <div class="gmap-top-pill">
+                  <div class="gmap-pill-status">
+                    <span id="scooter-gmap-live-dot" class="gmap-dot idle" aria-hidden="true"></span>
+                    <span id="scooter-gmap-status-text">Ready to track</span>
+                  </div>
+                  <div class="gmap-pill-stats">
+                    <span id="scooter-gmap-pill-dist">0.00 km</span>
+                    <span class="sep">&middot;</span>
+                    <span id="scooter-gmap-pill-time">00:00</span>
+                  </div>
+                </div>
+
+                <!-- Floating Right-Side Action Buttons -->
+                <div class="gmap-fab-stack">
+                  <button
+                    type="button"
+                    id="scooter-map-traffic-fab"
+                    class="gmap-fab"
+                    title="Toggle live traffic colors (Green / Yellow / Red)"
+                    aria-label="Toggle live traffic overlay"
+                  >
+                    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="7" y="2" width="10" height="20" rx="3"></rect>
+                      <circle cx="12" cy="7" r="1.5" fill="currentColor"></circle>
+                      <circle cx="12" cy="12" r="1.5" fill="currentColor"></circle>
+                      <circle cx="12" cy="17" r="1.5" fill="currentColor"></circle>
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    id="scooter-map-theme-btn"
+                    class="gmap-fab"
+                    title="Switch Day / Night map style"
+                    aria-label="Switch map style"
+                  >
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                      <polyline points="2 17 12 22 22 17"></polyline>
+                      <polyline points="2 12 12 17 22 12"></polyline>
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    id="scooter-map-recenter-btn"
+                    class="gmap-fab active"
+                    title="Re-center on your location"
+                    aria-label="Re-center map on my location"
+                  >
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="3"></circle>
+                      <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+                      <circle cx="12" cy="12" r="7" stroke-opacity="0.35"></circle>
+                    </svg>
+                  </button>
+                </div>
+
+                <!-- Floating Speedometer Pill (Option 1 GMap Clean) -->
+                <div class="gmap-speed-badge" aria-live="polite">
+                  <svg class="speed-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 14l4-4"></path>
+                    <path d="M3.34 19a10 10 0 1 1 17.32 0"></path>
+                  </svg>
+                  <div class="speed-now">
+                    <strong id="scooter-hud-current-speed">0</strong>
+                    <span>km/h</span>
+                  </div>
+                  <span class="speed-sep" aria-hidden="true">&middot;</span>
+                  <div class="speed-avg">
+                    Avg <strong id="scooter-hud-avg-speed">0</strong>
+                  </div>
+                </div>
+
+                <div id="scooter-live-map" class="leaflet-box" aria-label="Live scooter route map"></div>
+
+                <div id="scooter-live-map-placeholder" class="map-placeholder">
+                  Tap <strong>Start Tracking</strong> to follow your PrismZ1 ride on the map.
+                </div>
+
+                <!-- Fullscreen Bottom Sheet Controls (visible when maximized) -->
+                <div class="gmap-bottom-sheet">
+                  <div class="sheet-handle" aria-hidden="true"></div>
+                  <div class="sheet-metrics">
+                    <div>
+                      <span class="sheet-label">Speed</span>
+                      <strong id="scooter-sheet-current-speed">0 km/h</strong>
+                    </div>
+                    <div>
+                      <span class="sheet-label">Avg Speed</span>
+                      <strong id="scooter-sheet-avg-speed">0 km/h</strong>
+                    </div>
+                    <div>
+                      <span class="sheet-label">Distance</span>
+                      <strong id="scooter-sheet-distance">0.00 km</strong>
+                    </div>
+                    <div>
+                      <span class="sheet-label">Elapsed</span>
+                      <strong id="scooter-sheet-duration">00:00</strong>
+                    </div>
+                  </div>
+                  <div class="sheet-actions">
+                    <button type="button" id="scooter-fs-start-btn" class="btn-gmap-start scooter-btn-start">Start Tracking</button>
+                    <button type="button" id="scooter-fs-stop-btn" class="btn-gmap-stop" disabled>Stop &amp; Save</button>
+                    <button type="button" id="scooter-fs-minimize-btn" class="btn-gmap-min">Minimize</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Compact Metrics & Controls Below Map -->
+              <div class="tracker-metrics five-metrics">
+                <div class="metric-box">
+                  <span class="metric-label">Current</span>
+                  <strong id="scooter-track-current-speed" class="metric-value">0 km/h</strong>
+                </div>
+                <div class="metric-box">
+                  <span class="metric-label">Avg Speed</span>
+                  <strong id="scooter-track-avg-speed" class="metric-value">0 km/h</strong>
+                </div>
+                <div class="metric-box">
+                  <span class="metric-label">Distance</span>
+                  <strong id="scooter-track-distance" class="metric-value">0.00 km</strong>
+                </div>
+                <div class="metric-box">
+                  <span class="metric-label">Elapsed</span>
+                  <strong id="scooter-track-duration" class="metric-value">00:00</strong>
+                </div>
+                <div class="metric-box">
+                  <span class="metric-label">Pts / Stops</span>
+                  <strong id="scooter-track-points" class="metric-value">0 / 0</strong>
+                </div>
+              </div>
+
+              <div class="tracker-controls">
+                <button type="button" id="scooter-start-track-btn" class="btn-start scooter-btn-start">
+                  Start Tracking
+                </button>
+                <button type="button" id="scooter-stop-track-btn" class="btn-stop" disabled>
+                  Stop
+                </button>
+              </div>
+
+              <p id="scooter-tracker-notice" class="tracker-notice" hidden></p>
+            </section>
+
+            <!-- Log a Scooter Ride Form -->
+            <section class="card form-card" aria-labelledby="scooter-form-heading">
+              <div class="card-header">
+                <h2 id="scooter-form-heading">Log a Ride</h2>
+                <button type="button" id="scooter-set-now-btn" class="btn-ghost" title="Reset date and time to now">
+                  Use Current Time
+                </button>
+              </div>
+
+              <div id="scooter-attached-route-banner" class="attached-banner" hidden>
+                <div>
+                  <strong>GPS Route Attached</strong>
+                  <span id="scooter-attached-route-summary"></span>
+                </div>
+                <button type="button" id="scooter-clear-attached-btn" class="btn-ghost">Remove</button>
+              </div>
+
+              <form id="scooter-ride-form" novalidate>
+                <div class="form-row two-col">
+                  <div class="field">
+                    <label for="scooter-ride-date">Date</label>
+                    <input type="date" id="scooter-ride-date" name="date" required />
+                  </div>
+
+                  <div class="field">
+                    <label for="scooter-ride-time">Time</label>
+                    <input type="time" id="scooter-ride-time" name="time" required />
+                  </div>
+                </div>
+
+                <div class="form-row two-col">
+                  <div class="field">
+                    <label for="scooter-ride-distance">Distance Rode</label>
+                    <div class="input-unit">
+                      <input
+                        type="number"
+                        id="scooter-ride-distance"
+                        name="distanceKm"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 5.40"
+                        inputmode="decimal"
+                        required
+                      />
+                      <span class="unit">km</span>
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label for="scooter-ride-mode">Speed Mode</label>
+                    <select id="scooter-ride-mode" name="mode" class="select-input">
+                      <option value="1">Speed 1 (0.271 km/%)</option>
+                      <option value="2">Speed 2 (0.258 km/%)</option>
+                      <option value="3">Speed 3 (0.278 km/%)</option>
+                      <option value="40">40 Odo (0.875 km/%)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-row two-col">
+                  <div class="field">
+                    <label for="scooter-ride-batt-used">
+                      Battery Used <span class="optional">(optional)</span>
+                    </label>
+                    <div class="input-unit">
+                      <input
+                        type="number"
+                        id="scooter-ride-batt-used"
+                        name="batteryUsedPct"
+                        step="1"
+                        min="0"
+                        max="100"
+                        placeholder="Auto-estimated"
+                        inputmode="decimal"
+                      />
+                      <span class="unit">%</span>
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label for="scooter-ride-kwh-rate">Electricity Rate</label>
+                    <div class="input-unit">
+                      <input
+                        type="number"
+                        id="scooter-ride-kwh-rate"
+                        name="kwhRate"
+                        step="0.01"
+                        min="0.01"
+                        value="14.98"
+                        inputmode="decimal"
+                      />
+                      <span class="unit">₱/kWh</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="field">
+                    <label for="scooter-ride-note">
+                      Ride Note <span class="optional">(optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      id="scooter-ride-note"
+                      name="note"
+                      maxlength="60"
+                      placeholder="e.g. Errands / Market / City ride"
+                    />
+                  </div>
+                </div>
+
+                <!-- Live Scooter Ride Cost Preview -->
+                <div class="preview-box scooter-preview-box" aria-live="polite">
+                  <div class="preview-item">
+                    <span class="preview-label">Battery Used</span>
+                    <strong id="scooter-preview-batt" class="preview-value">-- %</strong>
+                    <span id="scooter-preview-batt-sub" class="preview-sub">Estimated</span>
+                  </div>
+                  <div class="preview-item highlight scooter-highlight">
+                    <span class="preview-label">Electricity Cost</span>
+                    <strong id="scooter-preview-cost" class="preview-value">--</strong>
+                    <span id="scooter-preview-cost-km" class="preview-sub">-- / km</span>
+                  </div>
+                  <div class="preview-item">
+                    <span class="preview-label">If Toyota Raize</span>
+                    <strong id="scooter-preview-raize" class="preview-value">--</strong>
+                    <span id="scooter-preview-saved" class="preview-sub">Enter distance</span>
+                  </div>
+                  <div class="preview-item">
+                    <span class="preview-label">Top-Up Charge</span>
+                    <strong id="scooter-preview-charge-time" class="preview-value">--</strong>
+                    <span id="scooter-preview-mode-sub" class="preview-sub">Speed 1</span>
+                  </div>
+                </div>
+
+                <p id="scooter-form-error" class="error-msg" role="alert" hidden></p>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn-scooter-primary" id="scooter-submit-btn">Save Ride</button>
+                  <button type="button" class="btn-secondary" id="scooter-reset-btn">Clear</button>
+                </div>
+              </form>
+            </section>
+
             <section class="card scooter-card" aria-labelledby="scooter-calc-heading">
               <div class="card-header">
                 <div>
@@ -607,8 +925,77 @@
             </section>
           </div>
 
-          <!-- Right: kWh Price Input & Mode Cost Table + Trip Comparison -->
+          <!-- Right: Scooter Stats, Ride History, kWh Table & Trip Simulator -->
           <div class="stack">
+            <!-- Scooter Overall Summary Stats -->
+            <div class="stats-grid scooter-stats-grid" aria-label="Overall Scooter Ride Statistics">
+              <div class="stat-card">
+                <span class="stat-label">Total Distance</span>
+                <strong id="scooter-stat-distance" class="stat-value">0.00 km</strong>
+                <span id="scooter-stat-count" class="stat-sub">0 rides logged</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Electricity Spent</span>
+                <strong id="scooter-stat-cost" class="stat-value">₱0.00</strong>
+                <span id="scooter-stat-cost-km" class="stat-sub">₱0.00 / km</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Battery Used</span>
+                <strong id="scooter-stat-batt" class="stat-value">0%</strong>
+                <span id="scooter-stat-charges" class="stat-sub">0.0 full charges</span>
+              </div>
+              <div class="stat-card stat-card-scooter-accent">
+                <span class="stat-label">Saved vs. Raize</span>
+                <strong id="scooter-stat-saved" class="stat-value">₱0.00</strong>
+                <span id="scooter-stat-raize-ref" class="stat-sub">Raize est: ₱0.00</span>
+              </div>
+            </div>
+
+            <!-- Scooter Ride History -->
+            <section class="card history-card" aria-labelledby="scooter-history-heading">
+              <div class="card-header wrap-header">
+                <div>
+                  <h2 id="scooter-history-heading">Scooter Ride History</h2>
+                  <p class="card-sub">Saved PrismZ1 rides, GPS routes, and electricity costs</p>
+                </div>
+                <div class="history-actions">
+                  <button type="button" id="scooter-export-csv-btn" class="btn-ghost" disabled>
+                    Export CSV
+                  </button>
+                  <button type="button" id="scooter-clear-all-btn" class="btn-danger-ghost" disabled>
+                    Clear All
+                  </button>
+                </div>
+              </div>
+
+              <div class="filter-bar" id="scooter-history-filters" role="group" aria-label="Filter scooter rides">
+                <button type="button" class="filter-chip active" data-scooter-filter="all">All</button>
+                <button type="button" class="filter-chip" data-scooter-filter="gps">GPS Routes</button>
+              </div>
+
+              <div id="scooter-empty-state" class="empty-state">
+                <p>No scooter rides logged yet.</p>
+                <span>Use the Live Ride Map or enter your ride details to record your first PrismZ1 trip.</span>
+              </div>
+
+              <div class="table-wrap" id="scooter-table-wrap" hidden>
+                <table class="trip-table">
+                  <thead>
+                    <tr>
+                      <th>Date &amp; Time</th>
+                      <th>Mode</th>
+                      <th>Distance</th>
+                      <th>Battery</th>
+                      <th>Elec. Cost</th>
+                      <th>vs. Raize</th>
+                      <th><span class="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="scooter-ride-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+
             <section class="card" aria-labelledby="kwh-table-heading">
               <div class="card-header">
                 <div>
@@ -810,6 +1197,53 @@
     </div>
   </div>
 
+  <!-- Live Traffic (TomTom Free) Setup Modal -->
+  <div id="traffic-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="traffic-modal-title" hidden>
+    <div class="modal-card sync-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="traffic-modal-title">Live Traffic Overlay (Free)</h2>
+          <p class="card-sub">
+            Shows real-time green, yellow, and red road congestion using TomTom&rsquo;s free tier (2,500 tiles/day, no credit card).
+          </p>
+        </div>
+        <button type="button" id="close-traffic-modal-btn" class="btn-ghost" aria-label="Close live traffic settings">
+          Close
+        </button>
+      </div>
+
+      <div class="traffic-legend" aria-label="Traffic color legend">
+        <span class="traffic-chip clear">Green: Clear</span>
+        <span class="traffic-chip moderate">Yellow: Moderate</span>
+        <span class="traffic-chip heavy">Red: Heavy</span>
+      </div>
+
+      <ol class="traffic-steps">
+        <li>Create a free account at <a href="https://developer.tomtom.com/" target="_blank" rel="noopener noreferrer">developer.tomtom.com</a> (no card needed).</li>
+        <li>Copy your default <strong>API Key</strong> from the TomTom Dashboard.</li>
+        <li>Paste it below — it stays saved privately in your browser.</li>
+      </ol>
+
+      <form id="traffic-key-form" class="auth-form" novalidate>
+        <div class="field">
+          <label for="tomtom-key-input">TomTom API Key</label>
+          <input
+            type="text"
+            id="tomtom-key-input"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Paste your free TomTom API key here"
+          />
+        </div>
+        <div class="auth-actions">
+          <button type="submit" class="btn-primary">Save &amp; Enable Traffic</button>
+          <button type="button" id="traffic-disable-btn" class="btn-secondary">Turn Off</button>
+          <button type="button" id="traffic-clear-key-btn" class="btn-danger-ghost">Clear Key</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
@@ -821,6 +1255,14 @@
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     crossorigin=""
   ></script>
-  <script src="app.js?v=8"></script>
+  <script
+    src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"
+    crossorigin=""
+  ></script>
+  <script
+    src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"
+    crossorigin=""
+  ></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

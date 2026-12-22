@@ -5,9 +5,12 @@
   const MAINT_ITEMS_KEY = "raize_maint_items_v1";
   const ACTIVE_TRACK_KEY = "raize_active_track_v1";
   const MAP_THEME_KEY = "raize_map_theme_v1";
+  const TOMTOM_KEY_STORAGE = "raize_tomtom_key_v1";
+  const TRAFFIC_ENABLED_STORAGE = "raize_traffic_enabled_v1";
   const SCOOTER_KWH_KEY = "prismz1_kwh_rate_v1";
   const SCOOTER_MODE_KEY = "prismz1_speed_mode_v1";
   const SCOOTER_HISTORY_KEY = "prismz1-history";
+  const SCOOTER_RIDES_KEY = "prismz1_rides_v1";
   const SUPABASE_URL = "https://gnnrniugwtlubqisfnhv.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_FTIZEXxkAW586GlazEVb3Q_21U0txm7";
   const RAIZE_TANK_LITERS = 36;
@@ -173,6 +176,8 @@
   const gmapPillDistEl = document.getElementById("gmap-pill-dist");
   const gmapPillTimeEl = document.getElementById("gmap-pill-time");
   const mapExpandBtn = document.getElementById("map-expand-btn");
+  const mapTrafficSetupBtn = document.getElementById("map-traffic-setup-btn");
+  const mapTrafficFab = document.getElementById("map-traffic-fab");
   const mapThemeBtn = document.getElementById("map-theme-btn");
   const mapRecenterBtn = document.getElementById("map-recenter-btn");
   const hudCurrentSpeedEl = document.getElementById("hud-current-speed");
@@ -228,6 +233,86 @@
   const compareRaizeCostEl = document.getElementById("compare-raize-cost");
   const compareRaizeSavingsEl = document.getElementById("compare-raize-savings");
 
+  // Scooter Live Tracker elements
+  const scooterStartTrackBtn = document.getElementById("scooter-start-track-btn");
+  const scooterStopTrackBtn = document.getElementById("scooter-stop-track-btn");
+  const scooterFsStartBtn = document.getElementById("scooter-fs-start-btn");
+  const scooterFsStopBtn = document.getElementById("scooter-fs-stop-btn");
+  const scooterFsMinimizeBtn = document.getElementById("scooter-fs-minimize-btn");
+  const scooterTrackerStatusPill = document.getElementById("scooter-tracker-status-pill");
+  const scooterTrackCurrentSpeedEl = document.getElementById("scooter-track-current-speed");
+  const scooterTrackAvgSpeedEl = document.getElementById("scooter-track-avg-speed");
+  const scooterTrackDistanceEl = document.getElementById("scooter-track-distance");
+  const scooterTrackDurationEl = document.getElementById("scooter-track-duration");
+  const scooterTrackPointsEl = document.getElementById("scooter-track-points");
+  const scooterTrackerNoticeEl = document.getElementById("scooter-tracker-notice");
+  const scooterLiveMapShell = document.getElementById("scooter-live-map-shell");
+  const scooterLiveMapPlaceholder = document.getElementById("scooter-live-map-placeholder");
+  const scooterGmapLiveDotEl = document.getElementById("scooter-gmap-live-dot");
+  const scooterGmapStatusTextEl = document.getElementById("scooter-gmap-status-text");
+  const scooterGmapPillDistEl = document.getElementById("scooter-gmap-pill-dist");
+  const scooterGmapPillTimeEl = document.getElementById("scooter-gmap-pill-time");
+  const scooterMapExpandBtn = document.getElementById("scooter-map-expand-btn");
+  const scooterMapTrafficSetupBtn = document.getElementById("scooter-map-traffic-setup-btn");
+  const scooterMapTrafficFab = document.getElementById("scooter-map-traffic-fab");
+  const scooterMapThemeBtn = document.getElementById("scooter-map-theme-btn");
+  const scooterMapRecenterBtn = document.getElementById("scooter-map-recenter-btn");
+  const scooterHudCurrentSpeedEl = document.getElementById("scooter-hud-current-speed");
+  const scooterHudAvgSpeedEl = document.getElementById("scooter-hud-avg-speed");
+  const scooterSheetCurrentSpeedEl = document.getElementById("scooter-sheet-current-speed");
+  const scooterSheetAvgSpeedEl = document.getElementById("scooter-sheet-avg-speed");
+  const scooterSheetDistanceEl = document.getElementById("scooter-sheet-distance");
+  const scooterSheetDurationEl = document.getElementById("scooter-sheet-duration");
+
+  // Scooter Ride Form elements
+  const scooterRideForm = document.getElementById("scooter-ride-form");
+  const scooterRideDateInput = document.getElementById("scooter-ride-date");
+  const scooterRideTimeInput = document.getElementById("scooter-ride-time");
+  const scooterRideDistanceInput = document.getElementById("scooter-ride-distance");
+  const scooterRideModeSelect = document.getElementById("scooter-ride-mode");
+  const scooterRideBattUsedInput = document.getElementById("scooter-ride-batt-used");
+  const scooterRideKwhRateInput = document.getElementById("scooter-ride-kwh-rate");
+  const scooterRideNoteInput = document.getElementById("scooter-ride-note");
+  const scooterPreviewBattEl = document.getElementById("scooter-preview-batt");
+  const scooterPreviewBattSubEl = document.getElementById("scooter-preview-batt-sub");
+  const scooterPreviewCostEl = document.getElementById("scooter-preview-cost");
+  const scooterPreviewCostKmEl = document.getElementById("scooter-preview-cost-km");
+  const scooterPreviewRaizeEl = document.getElementById("scooter-preview-raize");
+  const scooterPreviewSavedEl = document.getElementById("scooter-preview-saved");
+  const scooterPreviewChargeTimeEl = document.getElementById("scooter-preview-charge-time");
+  const scooterPreviewModeSubEl = document.getElementById("scooter-preview-mode-sub");
+  const scooterFormErrorEl = document.getElementById("scooter-form-error");
+  const scooterSubmitBtn = document.getElementById("scooter-submit-btn");
+  const scooterSetNowBtn = document.getElementById("scooter-set-now-btn");
+  const scooterResetBtn = document.getElementById("scooter-reset-btn");
+  const scooterAttachedBannerEl = document.getElementById("scooter-attached-route-banner");
+  const scooterAttachedSummaryEl = document.getElementById("scooter-attached-route-summary");
+  const scooterClearAttachedBtn = document.getElementById("scooter-clear-attached-btn");
+
+  // Scooter Stats & Ride History elements
+  const scooterStatDistanceEl = document.getElementById("scooter-stat-distance");
+  const scooterStatCountEl = document.getElementById("scooter-stat-count");
+  const scooterStatCostEl = document.getElementById("scooter-stat-cost");
+  const scooterStatCostKmEl = document.getElementById("scooter-stat-cost-km");
+  const scooterStatBattEl = document.getElementById("scooter-stat-batt");
+  const scooterStatChargesEl = document.getElementById("scooter-stat-charges");
+  const scooterStatSavedEl = document.getElementById("scooter-stat-saved");
+  const scooterStatRaizeRefEl = document.getElementById("scooter-stat-raize-ref");
+  const scooterFilterButtons = document.querySelectorAll("[data-scooter-filter]");
+  const scooterExportCsvBtn = document.getElementById("scooter-export-csv-btn");
+  const scooterClearAllBtn = document.getElementById("scooter-clear-all-btn");
+  const scooterEmptyStateEl = document.getElementById("scooter-empty-state");
+  const scooterTableWrapEl = document.getElementById("scooter-table-wrap");
+  const scooterRideTbody = document.getElementById("scooter-ride-tbody");
+
+  // Live Traffic modal elements
+  const trafficModalEl = document.getElementById("traffic-modal");
+  const closeTrafficModalBtn = document.getElementById("close-traffic-modal-btn");
+  const trafficKeyForm = document.getElementById("traffic-key-form");
+  const tomtomKeyInput = document.getElementById("tomtom-key-input");
+  const trafficDisableBtn = document.getElementById("traffic-disable-btn");
+  const trafficClearKeyBtn = document.getElementById("traffic-clear-key-btn");
+
   // Modal elements
   const routeModalEl = document.getElementById("route-modal");
   const routeModalCard = document.getElementById("route-modal-card");
@@ -242,11 +327,15 @@
   let trips = loadJsonArray(STORAGE_KEY, []);
   let maintItems = loadMaintItems();
   let scooterHistory = loadJsonArray(SCOOTER_HISTORY_KEY, []);
+  let scooterRides = loadJsonArray(SCOOTER_RIDES_KEY, []);
   let scooterKwhRate = loadScooterKwhRate();
   let scooterMode = loadScooterMode();
   let editingId = null;
   let attachedRoute = null;
   let activeFilter = "all";
+  let scooterEditingId = null;
+  let scooterAttachedRoute = null;
+  let scooterActiveFilter = "all";
   let toastTimer = null;
 
   // Cloud sync state
@@ -259,17 +348,105 @@
   let lastSyncAt = 0;
   let settingsSyncTimer = null;
 
-  // Live tracker state
+  // Live tracker state (shared GPS engine for Toyota Raize & PrismZ1 Scooter)
   let trackingState = null;
-  let liveMap = null;
-  let livePolylineCasing = null;
-  let livePolyline = null;
-  let liveStartMarker = null;
-  let liveHaloMarker = null;
-  let liveCurrentMarker = null;
-  let liveAutoFollow = true;
+  const trackerMaps = {
+    raize: {
+      map: null,
+      polylineCasing: null,
+      polyline: null,
+      startMarker: null,
+      haloMarker: null,
+      currentMarker: null,
+      autoFollow: true,
+    },
+    scooter: {
+      map: null,
+      polylineCasing: null,
+      polyline: null,
+      startMarker: null,
+      haloMarker: null,
+      currentMarker: null,
+      autoFollow: true,
+    },
+  };
   let historyMap = null;
   let mapTheme = loadMapTheme();
+  let tomtomApiKey = loadTomTomKey();
+  let trafficEnabled = loadTrafficEnabled();
+
+  function getTrackerUi(vehicle = "raize") {
+    if (vehicle === "scooter") {
+      return {
+        vehicle: "scooter",
+        label: "PrismZ1 Scooter",
+        mapContainerId: "scooter-live-map",
+        shell: scooterLiveMapShell,
+        placeholder: scooterLiveMapPlaceholder,
+        placeholderText: "Tap Start Tracking to follow your PrismZ1 ride on the map.",
+        startBtn: scooterStartTrackBtn,
+        stopBtn: scooterStopTrackBtn,
+        fsStartBtn: scooterFsStartBtn,
+        fsStopBtn: scooterFsStopBtn,
+        statusPill: scooterTrackerStatusPill,
+        liveDot: scooterGmapLiveDotEl,
+        statusText: scooterGmapStatusTextEl,
+        pillDist: scooterGmapPillDistEl,
+        pillTime: scooterGmapPillTimeEl,
+        currentSpeed: scooterTrackCurrentSpeedEl,
+        avgSpeed: scooterTrackAvgSpeedEl,
+        distance: scooterTrackDistanceEl,
+        duration: scooterTrackDurationEl,
+        points: scooterTrackPointsEl,
+        hudCurrentSpeed: scooterHudCurrentSpeedEl,
+        hudAvgSpeed: scooterHudAvgSpeedEl,
+        sheetCurrentSpeed: scooterSheetCurrentSpeedEl,
+        sheetAvgSpeed: scooterSheetAvgSpeedEl,
+        sheetDistance: scooterSheetDistanceEl,
+        sheetDuration: scooterSheetDurationEl,
+        expandBtn: scooterMapExpandBtn,
+        recenterBtn: scooterMapRecenterBtn,
+        noticeEl: scooterTrackerNoticeEl,
+        casingColor: "#14532d",
+        routeColor: "#16a34a",
+        haloFill: "#22c55e",
+      };
+    }
+    return {
+      vehicle: "raize",
+      label: "Toyota Raize",
+      mapContainerId: "live-map",
+      shell: liveMapShell,
+      placeholder: liveMapPlaceholder,
+      placeholderText: "Tap Start Tracking to follow your drive on the map.",
+      startBtn: startTrackBtn,
+      stopBtn: stopTrackBtn,
+      fsStartBtn,
+      fsStopBtn,
+      statusPill: trackerStatusPill,
+      liveDot: gmapLiveDotEl,
+      statusText: gmapStatusTextEl,
+      pillDist: gmapPillDistEl,
+      pillTime: gmapPillTimeEl,
+      currentSpeed: trackCurrentSpeedEl,
+      avgSpeed: trackAvgSpeedEl,
+      distance: trackDistanceEl,
+      duration: trackDurationEl,
+      points: trackPointsEl,
+      hudCurrentSpeed: hudCurrentSpeedEl,
+      hudAvgSpeed: hudAvgSpeedEl,
+      sheetCurrentSpeed: sheetCurrentSpeedEl,
+      sheetAvgSpeed: sheetAvgSpeedEl,
+      sheetDistance: sheetDistanceEl,
+      sheetDuration: sheetDurationEl,
+      expandBtn: mapExpandBtn,
+      recenterBtn: mapRecenterBtn,
+      noticeEl: trackerNoticeEl,
+      casingColor: "#0f4c81",
+      routeColor: "#1a73e8",
+      haloFill: "#4285f4",
+    };
+  }
 
   function loadJsonArray(key, fallback) {
     try {
@@ -301,6 +478,14 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(trips));
   }
 
+  function saveScooterRides() {
+    try {
+      localStorage.setItem(SCOOTER_RIDES_KEY, JSON.stringify(scooterRides));
+    } catch {
+      // Ignore storage write failures
+    }
+  }
+
   function saveMaintItems() {
     try {
       localStorage.setItem(MAINT_ITEMS_KEY, JSON.stringify(maintItems));
@@ -323,8 +508,11 @@
     tabButtons.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === tabName);
     });
-    if (tabName === "track" && liveMap) {
-      setTimeout(() => liveMap && liveMap.invalidateSize(), 60);
+    if (tabName === "track" && trackerMaps.raize.map) {
+      setTimeout(() => trackerMaps.raize.map && trackerMaps.raize.map.invalidateSize(), 60);
+    }
+    if (tabName === "scooter" && trackerMaps.scooter.map) {
+      setTimeout(() => trackerMaps.scooter.map && trackerMaps.scooter.map.invalidateSize(), 60);
     }
   }
 
@@ -357,9 +545,13 @@
         maintRateInput.value = computeMaintWearRate(maintItems).toFixed(2);
       }
       scooterKwhRateInput.value = scooterKwhRate.toFixed(2);
+      scooterRideKwhRateInput.value = scooterKwhRate.toFixed(2);
+      scooterRideModeSelect.value = scooterMode;
     } catch {
       maintRateInput.value = computeMaintWearRate(maintItems).toFixed(2);
       scooterKwhRateInput.value = scooterKwhRate.toFixed(2);
+      scooterRideKwhRateInput.value = scooterKwhRate.toFixed(2);
+      scooterRideModeSelect.value = scooterMode;
     }
     syncHeaderWearRate();
   }
@@ -524,16 +716,18 @@
     formErrorEl.hidden = true;
   }
 
-  function setTrackerNotice(message, isError = false) {
+  function setTrackerNotice(message, isError = false, vehicle = "raize") {
+    const ui = getTrackerUi(vehicle);
+    const noticeEl = ui.noticeEl;
     if (!message) {
-      trackerNoticeEl.hidden = true;
-      trackerNoticeEl.textContent = "";
-      trackerNoticeEl.classList.remove("error");
+      noticeEl.hidden = true;
+      noticeEl.textContent = "";
+      noticeEl.classList.remove("error");
       return;
     }
-    trackerNoticeEl.textContent = message;
-    trackerNoticeEl.classList.toggle("error", isError);
-    trackerNoticeEl.hidden = false;
+    noticeEl.textContent = message;
+    noticeEl.classList.toggle("error", isError);
+    noticeEl.hidden = false;
   }
 
   function updateAttachedBanner() {
@@ -751,25 +945,141 @@
     });
   }
 
-  function createLeafletMap(containerId) {
+  function loadTomTomKey() {
+    try {
+      return (localStorage.getItem(TOMTOM_KEY_STORAGE) || "").trim();
+    } catch {
+      return "";
+    }
+  }
+
+  function loadTrafficEnabled() {
+    try {
+      return localStorage.getItem(TRAFFIC_ENABLED_STORAGE) === "true";
+    } catch {
+      return false;
+    }
+  }
+
+  function syncTrafficUi() {
+    const isOn = Boolean(trafficEnabled && tomtomApiKey);
+    [mapTrafficFab, scooterMapTrafficFab].forEach((fab) => {
+      if (!fab) return;
+      fab.classList.toggle("traffic-on", isOn);
+      fab.setAttribute("aria-pressed", String(isOn));
+    });
+    [mapTrafficSetupBtn, scooterMapTrafficSetupBtn].forEach((btn) => {
+      if (!btn) return;
+      btn.textContent = isOn ? "Traffic: On" : "Traffic";
+    });
+  }
+
+  function syncTrafficLayerForMap(map, vehicle = "raize") {
+    if (!map || typeof window.L === "undefined") return;
+    if (map._trafficLayer) {
+      map.removeLayer(map._trafficLayer);
+      map._trafficLayer = null;
+    }
+    if (!trafficEnabled || !tomtomApiKey) return;
+
+    const style = mapTheme === "dark" ? "relative0-dark" : "relative0";
+    const layer = window.L.tileLayer(
+      `https://api.tomtom.com/traffic/map/4/tile/flow/${style}/{z}/{x}/{y}.png?thickness=8&key=${encodeURIComponent(
+        tomtomApiKey
+      )}`,
+      {
+        maxZoom: 20,
+        opacity: 0.86,
+        zIndex: 450,
+        attribution: "&copy; TomTom Traffic",
+      }
+    );
+    let warned = false;
+    layer.on("tileerror", () => {
+      if (warned) return;
+      warned = true;
+      setTrackerNotice(
+        "Live traffic tiles could not load. Double-check your TomTom API key in Traffic settings.",
+        true,
+        vehicle
+      );
+    });
+    layer.addTo(map);
+    map._trafficLayer = layer;
+  }
+
+  function refreshAllTrafficLayers() {
+    syncTrafficUi();
+    syncTrafficLayerForMap(trackerMaps.raize.map, "raize");
+    syncTrafficLayerForMap(trackerMaps.scooter.map, "scooter");
+  }
+
+  function openTrafficModal() {
+    tomtomKeyInput.value = tomtomApiKey;
+    trafficModalEl.hidden = false;
+    tomtomKeyInput.focus();
+  }
+
+  function closeTrafficModal() {
+    trafficModalEl.hidden = true;
+  }
+
+  function toggleTrafficOverlay() {
+    if (!tomtomApiKey) {
+      openTrafficModal();
+      return;
+    }
+    trafficEnabled = !trafficEnabled;
+    try {
+      localStorage.setItem(TRAFFIC_ENABLED_STORAGE, String(trafficEnabled));
+    } catch {
+      // Ignore storage errors
+    }
+    refreshAllTrafficLayers();
+    showToast(trafficEnabled ? "Live traffic enabled" : "Live traffic hidden");
+  }
+
+  function getOpenFreeMapStyleUrl(theme = mapTheme) {
+    return theme === "dark"
+      ? "https://tiles.openfreemap.org/styles/dark"
+      : "https://tiles.openfreemap.org/styles/bright";
+  }
+
+  function createLeafletMap(containerId, vehicle = "raize") {
     if (typeof window.L === "undefined") {
       return null;
     }
     const map = window.L.map(containerId, {
-      zoomControl: true,
+      zoomControl: false,
       attributionControl: true,
     });
-    const useOsm =
-      window.location.protocol === "http:" || window.location.protocol === "https:";
-    const tileUrl = useOsm
-      ? "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-      : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
-    const tileAttr = useOsm ? "&copy; OpenStreetMap contributors" : "Tiles &copy; Esri";
+    window.L.control.zoom({ position: "bottomright" }).addTo(map);
 
-    const tiles = window.L.tileLayer(tileUrl, {
-      maxZoom: 19,
-      attribution: tileAttr,
-    });
+    // Prefer crisp OpenFreeMap vector tiles (Bright for Day, Dark for Night) via MapLibre GL
+    if (typeof window.L.maplibreGL === "function" && typeof window.maplibregl !== "undefined") {
+      try {
+        const glLayer = window.L.maplibreGL({
+          style: getOpenFreeMapStyleUrl(mapTheme),
+          attribution: "&copy; OpenFreeMap &copy; OpenStreetMap contributors",
+        }).addTo(map);
+        map._glLayer = glLayer;
+        syncTrafficLayerForMap(map, vehicle);
+        return map;
+      } catch {
+        // Fall through to raster tiles if WebGL is unavailable
+      }
+    }
+
+    // Fallback: free Esri World Street Map raster tiles (no API key)
+    const containerEl = map.getContainer();
+    if (containerEl) containerEl.classList.add("raster-fallback");
+    const tiles = window.L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+      {
+        maxZoom: 19,
+        attribution: "Tiles &copy; Esri",
+      }
+    );
     let tileWarned = false;
     tiles.on("tileerror", () => {
       if (tileWarned) return;
@@ -778,10 +1088,24 @@
         window.location.protocol === "file:"
           ? "Map tiles were blocked on file://. Run a local server (e.g. npx http-server) and open http://localhost instead."
           : "Map tiles could not load right now (check your internet connection).";
-      setTrackerNotice(hint, true);
+      setTrackerNotice(hint, true, vehicle);
     });
     tiles.addTo(map);
+    map._baseTileLayer = tiles;
+    syncTrafficLayerForMap(map, vehicle);
     return map;
+  }
+
+  function refreshMapTileLayer(map) {
+    if (!map || !map._glLayer) return;
+    try {
+      const glMap = map._glLayer.getMaplibreMap();
+      if (glMap && typeof glMap.setStyle === "function") {
+        glMap.setStyle(getOpenFreeMapStyleUrl(mapTheme));
+      }
+    } catch {
+      // Ignore style switch errors
+    }
   }
 
   function loadMapTheme() {
@@ -796,8 +1120,13 @@
   function applyMapTheme(theme) {
     mapTheme = theme === "dark" ? "dark" : "light";
     liveMapShell.dataset.mapTheme = mapTheme;
+    scooterLiveMapShell.dataset.mapTheme = mapTheme;
     historyMapEl.dataset.mapTheme = mapTheme;
     modalThemeBtn.textContent = mapTheme === "dark" ? "Day Map" : "Night Map";
+    refreshMapTileLayer(trackerMaps.raize.map);
+    refreshMapTileLayer(trackerMaps.scooter.map);
+    refreshMapTileLayer(historyMap);
+    refreshAllTrafficLayers();
     try {
       localStorage.setItem(MAP_THEME_KEY, mapTheme);
     } catch {
@@ -809,6 +1138,7 @@
     if (!trackingState) return;
     try {
       const snapshot = {
+        vehicle: trackingState.vehicle || "raize",
         startedAt: trackingState.startedAt,
         startDate: trackingState.startDate,
         startTime: trackingState.startTime,
@@ -833,78 +1163,83 @@
     }
   }
 
-  function ensureLiveMap(lat, lng) {
-    liveMapPlaceholder.hidden = true;
+  function ensureLiveMap(lat, lng, vehicle = "raize") {
+    const ui = getTrackerUi(vehicle);
+    const mapState = trackerMaps[vehicle];
+    ui.placeholder.hidden = true;
     if (typeof window.L === "undefined") {
-      liveMapPlaceholder.textContent =
+      ui.placeholder.textContent =
         "Map tiles unavailable offline, but GPS coordinates are still being recorded.";
-      liveMapPlaceholder.hidden = false;
+      ui.placeholder.hidden = false;
       return;
     }
 
-    if (!liveMap) {
-      liveMap = createLeafletMap("live-map");
-      livePolylineCasing = window.L.polyline([], {
-        color: "#0f4c81",
+    if (!mapState.map) {
+      mapState.map = createLeafletMap(ui.mapContainerId, vehicle);
+      mapState.polylineCasing = window.L.polyline([], {
+        color: ui.casingColor,
         weight: 8,
         opacity: 0.75,
         lineJoin: "round",
         lineCap: "round",
-      }).addTo(liveMap);
-      livePolyline = window.L.polyline([], {
-        color: "#1a73e8",
+      }).addTo(mapState.map);
+      mapState.polyline = window.L.polyline([], {
+        color: ui.routeColor,
         weight: 4.5,
         opacity: 0.98,
         lineJoin: "round",
         lineCap: "round",
-      }).addTo(liveMap);
+      }).addTo(mapState.map);
 
-      liveMap.on("dragstart", () => {
-        liveAutoFollow = false;
-        mapRecenterBtn.classList.remove("active");
+      mapState.map.on("dragstart", () => {
+        mapState.autoFollow = false;
+        ui.recenterBtn.classList.remove("active");
       });
     }
 
-    liveMap.setView([lat, lng], 16);
-    setTimeout(() => liveMap && liveMap.invalidateSize(), 60);
+    mapState.map.setView([lat, lng], 16);
+    setTimeout(() => mapState.map && mapState.map.invalidateSize(), 60);
   }
 
-  function resetLiveMapVisuals() {
-    liveAutoFollow = true;
-    mapRecenterBtn.classList.add("active");
-    if (!liveMap) {
-      liveMapPlaceholder.textContent =
-        "Tap Start Tracking to follow your drive on the map.";
-      liveMapPlaceholder.hidden = false;
+  function resetLiveMapVisuals(vehicle = "raize") {
+    const ui = getTrackerUi(vehicle);
+    const mapState = trackerMaps[vehicle];
+    mapState.autoFollow = true;
+    ui.recenterBtn.classList.add("active");
+    if (!mapState.map) {
+      ui.placeholder.textContent = ui.placeholderText;
+      ui.placeholder.hidden = false;
       return;
     }
-    if (livePolylineCasing) livePolylineCasing.setLatLngs([]);
-    if (livePolyline) livePolyline.setLatLngs([]);
-    if (liveStartMarker) {
-      liveStartMarker.remove();
-      liveStartMarker = null;
+    if (mapState.polylineCasing) mapState.polylineCasing.setLatLngs([]);
+    if (mapState.polyline) mapState.polyline.setLatLngs([]);
+    if (mapState.startMarker) {
+      mapState.startMarker.remove();
+      mapState.startMarker = null;
     }
-    if (liveHaloMarker) {
-      liveHaloMarker.remove();
-      liveHaloMarker = null;
+    if (mapState.haloMarker) {
+      mapState.haloMarker.remove();
+      mapState.haloMarker = null;
     }
-    if (liveCurrentMarker) {
-      liveCurrentMarker.remove();
-      liveCurrentMarker = null;
+    if (mapState.currentMarker) {
+      mapState.currentMarker.remove();
+      mapState.currentMarker = null;
     }
   }
 
-  function createOrUpdateLiveMarkers(points) {
-    if (!liveMap || !window.L || points.length === 0) return;
+  function createOrUpdateLiveMarkers(points, vehicle = "raize") {
+    const ui = getTrackerUi(vehicle);
+    const mapState = trackerMaps[vehicle];
+    if (!mapState.map || !window.L || points.length === 0) return;
     const first = points[0];
     const last = points[points.length - 1];
     const latLngs = points.map((p) => [p.lat, p.lng]);
 
-    if (livePolylineCasing) livePolylineCasing.setLatLngs(latLngs);
-    if (livePolyline) livePolyline.setLatLngs(latLngs);
+    if (mapState.polylineCasing) mapState.polylineCasing.setLatLngs(latLngs);
+    if (mapState.polyline) mapState.polyline.setLatLngs(latLngs);
 
-    if (!liveStartMarker) {
-      liveStartMarker = window.L.circleMarker([first.lat, first.lng], {
+    if (!mapState.startMarker) {
+      mapState.startMarker = window.L.circleMarker([first.lat, first.lng], {
         radius: 7,
         color: "#ffffff",
         weight: 2,
@@ -912,32 +1247,32 @@
         fillOpacity: 1,
       })
         .bindPopup("Start")
-        .addTo(liveMap);
+        .addTo(mapState.map);
     }
 
-    if (!liveHaloMarker) {
-      liveHaloMarker = window.L.circleMarker([last.lat, last.lng], {
+    if (!mapState.haloMarker) {
+      mapState.haloMarker = window.L.circleMarker([last.lat, last.lng], {
         radius: 16,
-        color: "#1a73e8",
+        color: ui.routeColor,
         weight: 1,
         opacity: 0.35,
-        fillColor: "#4285f4",
+        fillColor: ui.haloFill,
         fillOpacity: 0.22,
-      }).addTo(liveMap);
+      }).addTo(mapState.map);
     } else {
-      liveHaloMarker.setLatLng([last.lat, last.lng]);
+      mapState.haloMarker.setLatLng([last.lat, last.lng]);
     }
 
-    if (!liveCurrentMarker) {
-      liveCurrentMarker = window.L.circleMarker([last.lat, last.lng], {
+    if (!mapState.currentMarker) {
+      mapState.currentMarker = window.L.circleMarker([last.lat, last.lng], {
         radius: 8,
         color: "#ffffff",
         weight: 3,
-        fillColor: "#1a73e8",
+        fillColor: ui.routeColor,
         fillOpacity: 1,
-      }).addTo(liveMap);
+      }).addTo(mapState.map);
     } else {
-      liveCurrentMarker.setLatLng([last.lat, last.lng]);
+      mapState.currentMarker.setLatLng([last.lat, last.lng]);
     }
   }
 
@@ -950,6 +1285,7 @@
 
   function updateTrackerMetrics() {
     if (!trackingState) return;
+    const ui = getTrackerUi(trackingState.vehicle);
     // Decay displayed current speed to 0 if no fresh movement in > 6 seconds
     const isStaleSpeed = Date.now() - (trackingState.lastSpeedAt || 0) > 6000;
     const curSpeed = isStaleSpeed ? 0 : trackingState.currentSpeedKmh;
@@ -959,27 +1295,28 @@
     const curRounded = String(Math.round(curSpeed));
     const avgRounded = String(Math.round(avgSpeed));
 
-    trackCurrentSpeedEl.textContent = `${curRounded} km/h`;
-    trackAvgSpeedEl.textContent = `${avgRounded} km/h`;
-    trackDistanceEl.textContent = distText;
-    trackDurationEl.textContent = durText;
-    trackPointsEl.textContent = `${trackingState.points.length} / ${trackingState.stops.length}`;
+    ui.currentSpeed.textContent = `${curRounded} km/h`;
+    ui.avgSpeed.textContent = `${avgRounded} km/h`;
+    ui.distance.textContent = distText;
+    ui.duration.textContent = durText;
+    ui.points.textContent = `${trackingState.points.length} / ${trackingState.stops.length}`;
 
-    hudCurrentSpeedEl.textContent = curRounded;
-    hudAvgSpeedEl.textContent = avgRounded;
-    sheetCurrentSpeedEl.textContent = `${curRounded} km/h`;
-    sheetAvgSpeedEl.textContent = `${avgRounded} km/h`;
-    sheetDistanceEl.textContent = distText;
-    sheetDurationEl.textContent = durText;
-    gmapPillDistEl.textContent = distText;
-    gmapPillTimeEl.textContent = durText;
+    ui.hudCurrentSpeed.textContent = curRounded;
+    ui.hudAvgSpeed.textContent = avgRounded;
+    ui.sheetCurrentSpeed.textContent = `${curRounded} km/h`;
+    ui.sheetAvgSpeed.textContent = `${avgRounded} km/h`;
+    ui.sheetDistance.textContent = distText;
+    ui.sheetDuration.textContent = durText;
+    ui.pillDist.textContent = distText;
+    ui.pillTime.textContent = durText;
   }
 
-  function setTrackingButtons(isTracking) {
-    startTrackBtn.disabled = isTracking;
-    stopTrackBtn.disabled = !isTracking;
-    fsStartBtn.disabled = isTracking;
-    fsStopBtn.disabled = !isTracking;
+  function setTrackingButtons(isTracking, vehicle = "raize") {
+    const ui = getTrackerUi(vehicle);
+    ui.startBtn.disabled = isTracking;
+    ui.stopBtn.disabled = !isTracking;
+    ui.fsStartBtn.disabled = isTracking;
+    ui.fsStopBtn.disabled = !isTracking;
   }
 
   async function requestWakeLock() {
@@ -1000,20 +1337,21 @@
     }
   }
 
-  function setTrackerStatus(mode) {
-    trackerStatusPill.classList.remove("idle", "live", "resolving");
-    trackerStatusPill.classList.add(mode);
-    gmapLiveDotEl.classList.remove("idle", "live", "resolving");
-    gmapLiveDotEl.classList.add(mode);
+  function setTrackerStatus(mode, vehicle = "raize") {
+    const ui = getTrackerUi(vehicle);
+    ui.statusPill.classList.remove("idle", "live", "resolving");
+    ui.statusPill.classList.add(mode);
+    ui.liveDot.classList.remove("idle", "live", "resolving");
+    ui.liveDot.classList.add(mode);
     if (mode === "live") {
-      trackerStatusPill.textContent = "Live";
-      gmapStatusTextEl.textContent = "Tracking route";
+      ui.statusPill.textContent = "Live";
+      ui.statusText.textContent = vehicle === "scooter" ? "Tracking ride" : "Tracking route";
     } else if (mode === "resolving") {
-      trackerStatusPill.textContent = "Saving";
-      gmapStatusTextEl.textContent = "Saving trip...";
+      ui.statusPill.textContent = "Saving";
+      ui.statusText.textContent = vehicle === "scooter" ? "Saving ride..." : "Saving trip...";
     } else {
-      trackerStatusPill.textContent = "Idle";
-      gmapStatusTextEl.textContent = "Ready to track";
+      ui.statusPill.textContent = "Idle";
+      ui.statusText.textContent = "Ready to track";
     }
   }
 
@@ -1033,17 +1371,26 @@
     );
   }
 
-  function startTracking() {
+  function startTracking(vehicle = "raize") {
     if (!navigator.geolocation) {
-      setTrackerNotice("Geolocation is not supported by this browser.", true);
+      setTrackerNotice("Geolocation is not supported by this browser.", true, vehicle);
       return;
     }
 
-    setTrackerNotice("");
-    resetLiveMapVisuals();
+    if (trackingState) {
+      if (trackingState.vehicle === vehicle) return;
+      const activeLabel = getTrackerUi(trackingState.vehicle).label;
+      setTrackerNotice(`Stop the active ${activeLabel} tracker first.`, true, vehicle);
+      showToast(`Stop active ${activeLabel} tracking first`);
+      return;
+    }
+
+    setTrackerNotice("", false, vehicle);
+    resetLiveMapVisuals(vehicle);
 
     const now = new Date();
     trackingState = {
+      vehicle,
       startedAt: now.getTime(),
       startDate: formatDateInput(now),
       startTime: formatTimeInput(now),
@@ -1059,8 +1406,8 @@
       wakeLock: null,
     };
 
-    setTrackingButtons(true);
-    setTrackerStatus("live");
+    setTrackingButtons(true, vehicle);
+    setTrackerStatus("live", vehicle);
     updateTrackerMetrics();
     saveActiveTrackingState();
 
@@ -1088,7 +1435,10 @@
     }
     if (!navigator.geolocation) return;
 
+    const vehicle = parsed.vehicle === "scooter" ? "scooter" : "raize";
+
     trackingState = {
+      vehicle,
       startedAt: parsed.startedAt,
       startDate: parsed.startDate,
       startTime: parsed.startTime,
@@ -1104,14 +1454,14 @@
       wakeLock: null,
     };
 
-    setTrackingButtons(true);
-    setTrackerStatus("live");
+    setTrackingButtons(true, vehicle);
+    setTrackerStatus("live", vehicle);
     updateTrackerMetrics();
 
     if (trackingState.points.length > 0) {
       const last = trackingState.points[trackingState.points.length - 1];
-      ensureLiveMap(last.lat, last.lng);
-      createOrUpdateLiveMarkers(trackingState.points);
+      ensureLiveMap(last.lat, last.lng, vehicle);
+      createOrUpdateLiveMarkers(trackingState.points, vehicle);
     }
 
     trackingState.timerId = window.setInterval(updateTrackerMetrics, 1000);
@@ -1119,7 +1469,13 @@
       if (trackingState) trackingState.wakeLock = sentinel;
     });
     beginWatchPosition();
-    setTrackerNotice("Resumed your active trip after page reload.");
+    setTrackerNotice(
+      vehicle === "scooter"
+        ? "Resumed your active PrismZ1 ride after page reload."
+        : "Resumed your active trip after page reload.",
+      false,
+      vehicle
+    );
   }
 
   async function fetchOsrmDrivingSegment(fromPt, toPt) {
@@ -1147,6 +1503,7 @@
 
   async function snapGapSegmentToRoad(fromPt, toPt, straightKm) {
     const snapshotStart = trackingState?.startedAt;
+    const vehicle = trackingState?.vehicle || "raize";
     const osrm = await fetchOsrmDrivingSegment(fromPt, toPt);
     if (!osrm || !trackingState || trackingState.startedAt !== snapshotStart) return;
 
@@ -1167,14 +1524,16 @@
       trackingState.distanceKm += osrm.roadKm - straightKm;
     }
 
-    createOrUpdateLiveMarkers(trackingState.points);
+    createOrUpdateLiveMarkers(trackingState.points, vehicle);
     updateTrackerMetrics();
     saveActiveTrackingState();
-    setTrackerNotice("App-switch gap snapped to road automatically.");
+    setTrackerNotice("App-switch gap snapped to road automatically.", false, vehicle);
   }
 
   function handlePosition(position) {
     if (!trackingState) return;
+    const vehicle = trackingState.vehicle || "raize";
+    const mapState = trackerMaps[vehicle];
     const { latitude: lat, longitude: lng, accuracy, speed } = position.coords;
     const ts = position.timestamp || Date.now();
 
@@ -1190,8 +1549,8 @@
       trackingState.lastSpeedAt = ts;
       trackingState.points.push({ lat, lng, ts });
       trackingState.dwellAnchor = { lat, lng, ts, recorded: false };
-      ensureLiveMap(lat, lng);
-      createOrUpdateLiveMarkers(trackingState.points);
+      ensureLiveMap(lat, lng, vehicle);
+      createOrUpdateLiveMarkers(trackingState.points, vehicle);
       updateTrackerMetrics();
       saveActiveTrackingState();
       return;
@@ -1218,10 +1577,10 @@
       const newPt = { lat, lng, ts };
       trackingState.distanceKm += stepKm;
       trackingState.points.push(newPt);
-      createOrUpdateLiveMarkers(trackingState.points);
+      createOrUpdateLiveMarkers(trackingState.points, vehicle);
 
-      if (liveMap && liveAutoFollow) {
-        liveMap.panTo([lat, lng], { animate: true });
+      if (mapState.map && mapState.autoFollow) {
+        mapState.map.panTo([lat, lng], { animate: true });
       }
 
       // If there was a background app-switch gap, snap that straight jump onto actual roads
@@ -1262,15 +1621,17 @@
   }
 
   function handleGeoError(err) {
+    const vehicle = trackingState?.vehicle || "raize";
     if (err.code === 1) {
       setTrackerNotice(
-        "Location permission was denied. Allow location access (and serve over HTTPS on mobile) to track your drive.",
-        true
+        "Location permission was denied. Allow location access (and serve over HTTPS on mobile) to track your route.",
+        true,
+        vehicle
       );
     } else if (err.code === 2) {
-      setTrackerNotice("GPS signal unavailable right now. Waiting for a location fix...", true);
+      setTrackerNotice("GPS signal unavailable right now. Waiting for a location fix...", true, vehicle);
     } else {
-      setTrackerNotice("Location request timed out. Still listening for GPS...", true);
+      setTrackerNotice("Location request timed out. Still listening for GPS...", true, vehicle);
     }
   }
 
@@ -1375,8 +1736,9 @@
     return places;
   }
 
-  async function stopTracking() {
-    if (!trackingState) return;
+  async function stopTracking(vehicle = "raize") {
+    if (!trackingState || trackingState.vehicle !== vehicle) return;
+    const ui = getTrackerUi(vehicle);
     const finished = trackingState;
     trackingState = null;
 
@@ -1389,18 +1751,24 @@
     await releaseWakeLock(finished.wakeLock);
     clearActiveTrackingState();
 
-    stopTrackBtn.disabled = true;
-    fsStopBtn.disabled = true;
+    ui.stopBtn.disabled = true;
+    ui.fsStopBtn.disabled = true;
 
     if (finished.points.length === 0) {
-      setTrackingButtons(false);
-      setTrackerStatus("idle");
-      setTrackerNotice("Stopped before a GPS position was captured.", true);
+      setTrackingButtons(false, vehicle);
+      setTrackerStatus("idle", vehicle);
+      setTrackerNotice("Stopped before a GPS position was captured.", true, vehicle);
       return;
     }
 
-    setTrackerStatus("resolving");
-    setTrackerNotice("Resolving place names and saving route to Drive History...");
+    setTrackerStatus("resolving", vehicle);
+    setTrackerNotice(
+      vehicle === "scooter"
+        ? "Resolving place names and saving ride to Scooter History..."
+        : "Resolving place names and saving route to Drive History...",
+      false,
+      vehicle
+    );
 
     // Finalize any active dwell stop up to the moment Stop was pressed
     const stopNowTs = Date.now();
@@ -1439,6 +1807,50 @@
     const distanceKm = Number(Math.max(finished.distanceKm, 0.01).toFixed(2));
     const avgSpeedKmh = Number((finished.distanceKm / (durationMs / 3600000)).toFixed(1));
     const maxSpeedKmh = Number((finished.maxSpeedKmh || 0).toFixed(1));
+
+    if (vehicle === "scooter") {
+      const mode = SCOOTER_MODES[scooterRideModeSelect.value]
+        ? scooterRideModeSelect.value
+        : scooterMode;
+      const rateVal = Number.parseFloat(scooterRideKwhRateInput.value);
+      const kwhRate = Number.isFinite(rateVal) && rateVal > 0 ? rateVal : scooterKwhRate;
+      const rawBatt = scooterRideBattUsedInput.value.trim();
+      const manualBatt = rawBatt === "" ? null : Number.parseFloat(rawBatt);
+      const rideCalc = computeScooterRideCosts(distanceKm, mode, kwhRate, manualBatt);
+
+      const rideRecord = {
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+        date: finished.startDate,
+        time: finished.startTime,
+        distanceKm,
+        mode,
+        kwhRate,
+        batteryUsedPct: rideCalc.batteryUsedPct,
+        batteryIsActual: rideCalc.batteryIsActual,
+        elecCost: rideCalc.elecCost,
+        costPerKm: rideCalc.costPerKm,
+        avgSpeedKmh,
+        maxSpeedKmh,
+        note: scooterRideNoteInput.value.trim(),
+        route: {
+          points: storedPoints,
+          places,
+          durationMs,
+        },
+      };
+
+      scooterRides.push(rideRecord);
+      saveScooterRides();
+      renderScooterRidesAll();
+      cloudUpsertScooterRide(rideRecord);
+
+      setTrackingButtons(false, "scooter");
+      setTrackerStatus("idle", "scooter");
+      setTrackerNotice("GPS ride and electricity cost saved to Scooter History!", false, "scooter");
+      showToast("GPS ride saved to Scooter History");
+      return;
+    }
+
     const avgKmlVal = Number.parseFloat(avgKmlInput.value);
     const rawPrice = priceInput.value.trim();
     const fuelPrice = rawPrice === "" ? 0 : Number.parseFloat(rawPrice);
@@ -1476,13 +1888,13 @@
     renderAll();
     cloudUpsertTrip(tripRecord);
 
-    setTrackingButtons(false);
-    setTrackerStatus("idle");
+    setTrackingButtons(false, "raize");
+    setTrackerStatus("idle", "raize");
     const msg =
       costs.litersUsed !== null
         ? "GPS route and operating costs saved to History!"
         : "GPS route saved to History! Tap 'Add km/L' anytime.";
-    setTrackerNotice(msg);
+    setTrackerNotice(msg, false, "raize");
     showToast("GPS route saved to History");
   }
 
@@ -1790,18 +2202,22 @@
     renderHistory();
   }
 
-  function openRouteModal(trip) {
+  function openRouteModal(trip, { isScooter = false } = {}) {
     routeModalEl.hidden = false;
     routeModalCard.classList.remove("fullscreen");
     modalExpandBtn.textContent = "Maximize";
-    modalTitleEl.textContent = `${formatDisplayDate(trip.date)} • ${formatDisplayTime(trip.time)}`;
-    const avgText = trip.avgKml !== null ? `${formatNumber(trip.avgKml, 1)} km/L` : "km/L pending";
+    modalTitleEl.textContent = `${isScooter ? "PrismZ1 • " : ""}${formatDisplayDate(trip.date)} • ${formatDisplayTime(trip.time)}`;
+    const modeOrAvgText = isScooter
+      ? (SCOOTER_MODES[trip.mode]?.label || "Speed 1")
+      : trip.avgKml !== null
+      ? `${formatNumber(trip.avgKml, 1)} km/L`
+      : "km/L pending";
     const durText = trip.route?.durationMs ? ` • ${formatDuration(trip.route.durationMs)}` : "";
     const spdText =
       trip.avgSpeedKmh !== undefined && trip.avgSpeedKmh !== null
         ? ` • Avg ${formatNumber(trip.avgSpeedKmh, 1)} km/h`
         : "";
-    modalSubtitleEl.textContent = `${formatNumber(trip.distanceKm, 2)} km • ${avgText}${durText}${spdText}`;
+    modalSubtitleEl.textContent = `${formatNumber(trip.distanceKm, 2)} km • ${modeOrAvgText}${durText}${spdText}`;
 
     modalPlacesListEl.replaceChildren();
     const places = trip.route?.places || [];
@@ -1879,17 +2295,17 @@
     mapContainer.style.display = "block";
     mapContainer.style.padding = "0";
 
-    historyMap = createLeafletMap("history-map");
+    historyMap = createLeafletMap("history-map", isScooter ? "scooter" : "raize");
     const latLngs = trip.route.points.map(([lat, lng]) => [lat, lng]);
     window.L.polyline(latLngs, {
-      color: "#0f4c81",
+      color: isScooter ? "#14532d" : "#0f4c81",
       weight: 8,
       opacity: 0.72,
       lineJoin: "round",
       lineCap: "round",
     }).addTo(historyMap);
     const polyline = window.L.polyline(latLngs, {
-      color: "#1a73e8",
+      color: isScooter ? "#16a34a" : "#1a73e8",
       weight: 4.5,
       opacity: 0.98,
       lineJoin: "round",
@@ -2228,52 +2644,77 @@
     showToast("Maintenance defaults restored (₱1.60/km)");
   });
 
-  function toggleLiveMapFullscreen(forceState) {
+  function toggleLiveMapFullscreen(forceState, vehicle = "raize") {
+    const ui = getTrackerUi(vehicle);
+    const mapState = trackerMaps[vehicle];
     const next =
       typeof forceState === "boolean"
         ? forceState
-        : !liveMapShell.classList.contains("fullscreen");
-    liveMapShell.classList.toggle("fullscreen", next);
-    document.body.classList.toggle("map-fullscreen-open", next);
-    mapExpandBtn.setAttribute(
+        : !ui.shell.classList.contains("fullscreen");
+    ui.shell.classList.toggle("fullscreen", next);
+    const anyOpen =
+      liveMapShell.classList.contains("fullscreen") ||
+      scooterLiveMapShell.classList.contains("fullscreen");
+    document.body.classList.toggle("map-fullscreen-open", anyOpen);
+    ui.expandBtn.setAttribute(
       "aria-label",
       next ? "Minimize map view" : "Maximize map view"
     );
-    if (!liveMap && !next) return;
-    if (!liveMap && next && typeof window.L !== "undefined") {
-      ensureLiveMap(14.5995, 120.9842);
+    if (!mapState.map && !next) return;
+    if (!mapState.map && next && typeof window.L !== "undefined") {
+      ensureLiveMap(14.5995, 120.9842, vehicle);
     }
-    setTimeout(() => liveMap && liveMap.invalidateSize(), 80);
+    setTimeout(() => mapState.map && mapState.map.invalidateSize(), 80);
   }
 
-  startTrackBtn.addEventListener("click", startTracking);
-  stopTrackBtn.addEventListener("click", stopTracking);
-  fsStartBtn.addEventListener("click", startTracking);
-  fsStopBtn.addEventListener("click", stopTracking);
-  fsMinimizeBtn.addEventListener("click", () => toggleLiveMapFullscreen(false));
-  mapExpandBtn.addEventListener("click", () => toggleLiveMapFullscreen());
-  mapThemeBtn.addEventListener("click", () => {
-    applyMapTheme(mapTheme === "dark" ? "light" : "dark");
-    showToast(mapTheme === "dark" ? "Night map enabled" : "Day map enabled");
-  });
-  mapRecenterBtn.addEventListener("click", () => {
-    liveAutoFollow = true;
-    mapRecenterBtn.classList.add("active");
-    if (liveMap && trackingState?.points?.length) {
+  function handleRecenterMap(vehicle = "raize") {
+    const ui = getTrackerUi(vehicle);
+    const mapState = trackerMaps[vehicle];
+    mapState.autoFollow = true;
+    ui.recenterBtn.classList.add("active");
+    if (mapState.map && trackingState?.vehicle === vehicle && trackingState.points?.length) {
       const last = trackingState.points[trackingState.points.length - 1];
-      liveMap.setView([last.lat, last.lng], Math.max(liveMap.getZoom(), 16), {
+      mapState.map.setView([last.lat, last.lng], Math.max(mapState.map.getZoom(), 16), {
         animate: true,
       });
     } else if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          ensureLiveMap(pos.coords.latitude, pos.coords.longitude);
+          ensureLiveMap(pos.coords.latitude, pos.coords.longitude, vehicle);
         },
         () => {},
         { enableHighAccuracy: true, timeout: 8000 }
       );
     }
+  }
+
+  startTrackBtn.addEventListener("click", () => startTracking("raize"));
+  stopTrackBtn.addEventListener("click", () => stopTracking("raize"));
+  fsStartBtn.addEventListener("click", () => startTracking("raize"));
+  fsStopBtn.addEventListener("click", () => stopTracking("raize"));
+  fsMinimizeBtn.addEventListener("click", () => toggleLiveMapFullscreen(false, "raize"));
+  mapExpandBtn.addEventListener("click", () => toggleLiveMapFullscreen(undefined, "raize"));
+  mapTrafficSetupBtn.addEventListener("click", openTrafficModal);
+  mapTrafficFab.addEventListener("click", toggleTrafficOverlay);
+  mapThemeBtn.addEventListener("click", () => {
+    applyMapTheme(mapTheme === "dark" ? "light" : "dark");
+    showToast(mapTheme === "dark" ? "Night map enabled" : "Day map enabled");
   });
+  mapRecenterBtn.addEventListener("click", () => handleRecenterMap("raize"));
+
+  scooterStartTrackBtn.addEventListener("click", () => startTracking("scooter"));
+  scooterStopTrackBtn.addEventListener("click", () => stopTracking("scooter"));
+  scooterFsStartBtn.addEventListener("click", () => startTracking("scooter"));
+  scooterFsStopBtn.addEventListener("click", () => stopTracking("scooter"));
+  scooterFsMinimizeBtn.addEventListener("click", () => toggleLiveMapFullscreen(false, "scooter"));
+  scooterMapExpandBtn.addEventListener("click", () => toggleLiveMapFullscreen(undefined, "scooter"));
+  scooterMapTrafficSetupBtn.addEventListener("click", openTrafficModal);
+  scooterMapTrafficFab.addEventListener("click", toggleTrafficOverlay);
+  scooterMapThemeBtn.addEventListener("click", () => {
+    applyMapTheme(mapTheme === "dark" ? "light" : "dark");
+    showToast(mapTheme === "dark" ? "Night map enabled" : "Day map enabled");
+  });
+  scooterMapRecenterBtn.addEventListener("click", () => handleRecenterMap("scooter"));
 
   modalExpandBtn.addEventListener("click", () => {
     const next = !routeModalCard.classList.contains("fullscreen");
@@ -2306,6 +2747,59 @@
     }
   });
 
+  closeTrafficModalBtn.addEventListener("click", closeTrafficModal);
+  trafficModalEl.addEventListener("click", (event) => {
+    if (event.target === trafficModalEl) closeTrafficModal();
+  });
+
+  trafficKeyForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const key = tomtomKeyInput.value.trim();
+    if (!key) {
+      showToast("Paste your free TomTom API key first");
+      tomtomKeyInput.focus();
+      return;
+    }
+    tomtomApiKey = key;
+    trafficEnabled = true;
+    try {
+      localStorage.setItem(TOMTOM_KEY_STORAGE, tomtomApiKey);
+      localStorage.setItem(TRAFFIC_ENABLED_STORAGE, "true");
+    } catch {
+      // Ignore storage errors
+    }
+    refreshAllTrafficLayers();
+    closeTrafficModal();
+    showToast("Live traffic enabled!");
+  });
+
+  trafficDisableBtn.addEventListener("click", () => {
+    trafficEnabled = false;
+    try {
+      localStorage.setItem(TRAFFIC_ENABLED_STORAGE, "false");
+    } catch {
+      // Ignore storage errors
+    }
+    refreshAllTrafficLayers();
+    closeTrafficModal();
+    showToast("Live traffic turned off");
+  });
+
+  trafficClearKeyBtn.addEventListener("click", () => {
+    tomtomApiKey = "";
+    trafficEnabled = false;
+    tomtomKeyInput.value = "";
+    try {
+      localStorage.removeItem(TOMTOM_KEY_STORAGE);
+      localStorage.setItem(TRAFFIC_ENABLED_STORAGE, "false");
+    } catch {
+      // Ignore storage errors
+    }
+    refreshAllTrafficLayers();
+    closeTrafficModal();
+    showToast("TomTom API key cleared");
+  });
+
   closeModalBtn.addEventListener("click", closeRouteModal);
   routeModalEl.addEventListener("click", (event) => {
     if (event.target === routeModalEl) closeRouteModal();
@@ -2313,7 +2807,11 @@
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       if (liveMapShell.classList.contains("fullscreen")) {
-        toggleLiveMapFullscreen(false);
+        toggleLiveMapFullscreen(false, "raize");
+        return;
+      }
+      if (scooterLiveMapShell.classList.contains("fullscreen")) {
+        toggleLiveMapFullscreen(false, "scooter");
         return;
       }
       if (!routeModalEl.hidden) {
@@ -2322,6 +2820,10 @@
       }
       if (!syncModalEl.hidden) {
         closeSyncModal();
+        return;
+      }
+      if (!trafficModalEl.hidden) {
+        closeTrafficModal();
       }
     }
   });
@@ -2469,13 +2971,159 @@
     setSyncIndicator("online", "Cloud Sync: On");
   }
 
+  function scooterRideToDbRow(ride, userId) {
+    const routePayload = {
+      ...(ride.route || {}),
+      vehicle: "scooter",
+      scooterMeta: {
+        mode: ride.mode || "1",
+        batteryUsedPct: Number.isFinite(ride.batteryUsedPct) ? ride.batteryUsedPct : 0,
+        batteryIsActual: Boolean(ride.batteryIsActual),
+        kwhRate: Number.isFinite(ride.kwhRate) ? ride.kwhRate : scooterKwhRate,
+      },
+    };
+    return {
+      user_id: userId,
+      client_id: `scooter:${ride.id}`,
+      trip_date: ride.date,
+      trip_time: ride.time,
+      avg_kml: null,
+      distance_km: ride.distanceKm,
+      liters_used: null,
+      fuel_price: Number.isFinite(ride.kwhRate) ? ride.kwhRate : scooterKwhRate,
+      gas_cost: Number.isFinite(ride.elecCost) ? ride.elecCost : 0,
+      gas_per_km: Number.isFinite(ride.costPerKm) ? ride.costPerKm : 0,
+      maint_rate: 0,
+      maint_cost: 0,
+      total_cost: Number.isFinite(ride.elecCost) ? ride.elecCost : 0,
+      all_in_per_km: Number.isFinite(ride.costPerKm) ? ride.costPerKm : 0,
+      avg_speed_kmh:
+        ride.avgSpeedKmh !== undefined && ride.avgSpeedKmh !== null && Number.isFinite(ride.avgSpeedKmh)
+          ? ride.avgSpeedKmh
+          : null,
+      max_speed_kmh:
+        ride.maxSpeedKmh !== undefined && ride.maxSpeedKmh !== null && Number.isFinite(ride.maxSpeedKmh)
+          ? ride.maxSpeedKmh
+          : null,
+      note: ride.note || "",
+      route: routePayload,
+      updated_at: new Date().toISOString(),
+    };
+  }
+
+  function dbRowToScooterRide(row) {
+    const meta = row.route?.scooterMeta || {};
+    const mode = meta.mode && SCOOTER_MODES[meta.mode] ? meta.mode : "1";
+    const distanceKm = Number(row.distance_km) || 0;
+    const kwhRate =
+      Number.isFinite(Number(meta.kwhRate)) && Number(meta.kwhRate) > 0
+        ? Number(meta.kwhRate)
+        : Number(row.fuel_price) > 0
+        ? Number(row.fuel_price)
+        : scooterKwhRate;
+    const manualBatt =
+      meta.batteryIsActual && Number.isFinite(Number(meta.batteryUsedPct))
+        ? Number(meta.batteryUsedPct)
+        : null;
+    const calc = computeScooterRideCosts(distanceKm, mode, kwhRate, manualBatt);
+    const hasPoints = Array.isArray(row.route?.points) && row.route.points.length > 0;
+    return {
+      id: String(row.client_id).replace(/^scooter:/, ""),
+      date: String(row.trip_date).slice(0, 10),
+      time: String(row.trip_time).slice(0, 5),
+      distanceKm,
+      mode,
+      kwhRate,
+      batteryUsedPct:
+        Number.isFinite(Number(meta.batteryUsedPct)) && Number(meta.batteryUsedPct) > 0
+          ? Number(meta.batteryUsedPct)
+          : calc.batteryUsedPct,
+      batteryIsActual: Boolean(meta.batteryIsActual),
+      elecCost:
+        row.gas_cost !== null && Number.isFinite(Number(row.gas_cost))
+          ? Number(row.gas_cost)
+          : calc.elecCost,
+      costPerKm:
+        row.gas_per_km !== null && Number.isFinite(Number(row.gas_per_km))
+          ? Number(row.gas_per_km)
+          : calc.costPerKm,
+      avgSpeedKmh:
+        row.avg_speed_kmh !== null && row.avg_speed_kmh !== undefined
+          ? Number(row.avg_speed_kmh)
+          : null,
+      maxSpeedKmh:
+        row.max_speed_kmh !== null && row.max_speed_kmh !== undefined
+          ? Number(row.max_speed_kmh)
+          : null,
+      note: row.note || "",
+      route: hasPoints
+        ? {
+            points: row.route.points,
+            places: Array.isArray(row.route.places) ? row.route.places : [],
+            durationMs: row.route.durationMs,
+          }
+        : undefined,
+    };
+  }
+
+  async function cloudUpsertScooterRide(ride) {
+    if (!supabaseClient || !currentUser) return;
+    setSyncIndicator("syncing", "Syncing...");
+    const { error } = await supabaseClient
+      .from("raize_trips")
+      .upsert(scooterRideToDbRow(ride, currentUser.id), { onConflict: "user_id,client_id" });
+    if (error) {
+      setSyncIndicator("offline", "Sync Error");
+      showToast("Saved locally (cloud sync failed)");
+      return;
+    }
+    lastSyncAt = Date.now();
+    syncLastUpdatedEl.textContent = `Last synced at ${new Date().toLocaleTimeString()}`;
+    setSyncIndicator("online", "Cloud Sync: On");
+  }
+
+  async function cloudDeleteScooterRide(rideId) {
+    if (!supabaseClient || !currentUser) return;
+    setSyncIndicator("syncing", "Syncing...");
+    const { error } = await supabaseClient
+      .from("raize_trips")
+      .delete()
+      .eq("user_id", currentUser.id)
+      .eq("client_id", `scooter:${rideId}`);
+    if (error) {
+      setSyncIndicator("offline", "Sync Error");
+      return;
+    }
+    lastSyncAt = Date.now();
+    syncLastUpdatedEl.textContent = `Last synced at ${new Date().toLocaleTimeString()}`;
+    setSyncIndicator("online", "Cloud Sync: On");
+  }
+
+  async function cloudClearAllScooterRides() {
+    if (!supabaseClient || !currentUser) return;
+    setSyncIndicator("syncing", "Syncing...");
+    const { error } = await supabaseClient
+      .from("raize_trips")
+      .delete()
+      .eq("user_id", currentUser.id)
+      .like("client_id", "scooter:%");
+    if (error) {
+      setSyncIndicator("offline", "Sync Error");
+      return;
+    }
+    lastSyncAt = Date.now();
+    syncLastUpdatedEl.textContent = `Last synced at ${new Date().toLocaleTimeString()}`;
+    setSyncIndicator("online", "Cloud Sync: On");
+  }
+
   async function cloudClearAllTrips() {
     if (!supabaseClient || !currentUser) return;
     setSyncIndicator("syncing", "Syncing...");
     const { error } = await supabaseClient
       .from("raize_trips")
       .delete()
-      .eq("user_id", currentUser.id);
+      .eq("user_id", currentUser.id)
+      .not("client_id", "like", "scooter:%");
     if (error) {
       setSyncIndicator("offline", "Sync Error");
       return;
@@ -2523,12 +3171,21 @@
       if (fetchErr) throw fetchErr;
 
       const remoteList = Array.isArray(remoteRows) ? remoteRows : [];
-      const remoteIds = new Set(remoteList.map((r) => r.client_id));
+      const remoteRaizeRows = remoteList.filter(
+        (r) => !String(r.client_id).startsWith("scooter:") && r.route?.vehicle !== "scooter"
+      );
+      const remoteScooterRows = remoteList.filter(
+        (r) => String(r.client_id).startsWith("scooter:") || r.route?.vehicle === "scooter"
+      );
+      const remoteRaizeIds = new Set(remoteRaizeRows.map((r) => String(r.client_id)));
+      const remoteScooterIds = new Set(
+        remoteScooterRows.map((r) => String(r.client_id).replace(/^scooter:/, ""))
+      );
 
-      // Upload any local-only trips created before signing in
-      let mergedTrips = remoteList.map(dbRowToTrip);
+      // Upload any local-only Raize trips created before signing in
+      let mergedTrips = remoteRaizeRows.map(dbRowToTrip);
       if (pushLocal && trips.length > 0) {
-        const localOnly = trips.filter((t) => !remoteIds.has(String(t.id)));
+        const localOnly = trips.filter((t) => !remoteRaizeIds.has(String(t.id)));
         if (localOnly.length > 0) {
           const rowsToInsert = localOnly.map((t) => tripToDbRow(t, currentUser.id));
           const { error: upsertErr } = await supabaseClient
@@ -2540,9 +3197,27 @@
         }
       }
 
+      // Upload any local-only Scooter rides created before signing in
+      let mergedScooterRides = remoteScooterRows.map(dbRowToScooterRide);
+      if (pushLocal && scooterRides.length > 0) {
+        const localOnlyRides = scooterRides.filter((r) => !remoteScooterIds.has(String(r.id)));
+        if (localOnlyRides.length > 0) {
+          const rowsToInsert = localOnlyRides.map((r) => scooterRideToDbRow(r, currentUser.id));
+          const { error: upsertErr } = await supabaseClient
+            .from("raize_trips")
+            .upsert(rowsToInsert, { onConflict: "user_id,client_id" });
+          if (!upsertErr) {
+            mergedScooterRides = [...mergedScooterRides, ...localOnlyRides];
+          }
+        }
+      }
+
       trips = mergedTrips;
+      scooterRides = mergedScooterRides;
       saveTrips();
+      saveScooterRides();
       renderAll();
+      renderScooterRidesAll();
 
       // Sync settings
       const { data: remoteSettings, error: settingsErr } = await supabaseClient
@@ -2749,16 +3424,573 @@
     }
   });
 
+  // --- PrismZ1 Electric Scooter Ride Logging, Stats & History ---
+  function setScooterCurrentDateTime() {
+    const now = new Date();
+    scooterRideDateInput.value = formatDateInput(now);
+    scooterRideTimeInput.value = formatTimeInput(now);
+  }
+
+  function showScooterFormError(message) {
+    scooterFormErrorEl.textContent = message;
+    scooterFormErrorEl.hidden = false;
+  }
+
+  function clearScooterFormError() {
+    scooterFormErrorEl.textContent = "";
+    scooterFormErrorEl.hidden = true;
+  }
+
+  function updateScooterAttachedBanner() {
+    if (!scooterAttachedRoute) {
+      scooterAttachedBannerEl.hidden = true;
+      scooterAttachedSummaryEl.textContent = "";
+      return;
+    }
+    const placeCount = scooterAttachedRoute.places?.length || 0;
+    const pointCount = scooterAttachedRoute.points?.length || 0;
+    scooterAttachedSummaryEl.textContent = `${pointCount} GPS points, ${placeCount} places`;
+    scooterAttachedBannerEl.hidden = false;
+  }
+
+  function computeScooterRideCosts(
+    distanceKm,
+    mode = scooterMode,
+    rate = scooterKwhRate,
+    manualBattPct = null
+  ) {
+    const modeInfo = SCOOTER_MODES[mode] || SCOOTER_MODES["1"];
+    const safeRate = Number.isFinite(rate) && rate > 0 ? rate : SCOOTER_DEFAULT_KWH_RATE;
+    const fullRangeKm = 100 * modeInfo.kmPerPct;
+    const fullChargeCost = SCOOTER_DEFAULT_FULL_COST * (safeRate / SCOOTER_DEFAULT_KWH_RATE);
+    const hasManualBatt =
+      manualBattPct !== null && Number.isFinite(manualBattPct) && manualBattPct > 0 && manualBattPct <= 100;
+    const batteryUsedPct = hasManualBatt ? manualBattPct : distanceKm / modeInfo.kmPerPct;
+    const elecCost = hasManualBatt
+      ? (manualBattPct / 100) * fullChargeCost
+      : (distanceKm / fullRangeKm) * fullChargeCost;
+    const costPerKm = distanceKm > 0 ? elecCost / distanceKm : 0;
+    const clampedPct = Math.min(100, Math.max(0, batteryUsedPct));
+    const chargeMinutes = interpolateScooterMinutes(100 - clampedPct);
+
+    return {
+      modeLabel: modeInfo.label,
+      batteryUsedPct,
+      batteryIsActual: hasManualBatt,
+      elecCost,
+      costPerKm,
+      chargeMinutes,
+    };
+  }
+
+  function getRaizeReferenceCost(distanceKm) {
+    if (!(distanceKm > 0)) return null;
+    const gasPrice = Number.parseFloat(priceInput.value) || 62.5;
+    const kml = Number.parseFloat(compareRaizeKmlInput.value) || 9.5;
+    const maintRate = Number.parseFloat(maintRateInput.value);
+    const safeMaint = Number.isFinite(maintRate) && maintRate >= 0 ? maintRate : 1.6;
+    return computeOperatingCosts(distanceKm, kml, gasPrice, safeMaint);
+  }
+
+  function updateScooterRidePreview() {
+    const dist = Number.parseFloat(scooterRideDistanceInput.value);
+    const mode = SCOOTER_MODES[scooterRideModeSelect.value]
+      ? scooterRideModeSelect.value
+      : scooterMode;
+    const modeInfo = SCOOTER_MODES[mode] || SCOOTER_MODES["1"];
+    const rate = Number.parseFloat(scooterRideKwhRateInput.value) || scooterKwhRate;
+    const rawBatt = scooterRideBattUsedInput.value.trim();
+    const manualBatt = rawBatt === "" ? null : Number.parseFloat(rawBatt);
+
+    scooterPreviewModeSubEl.textContent = modeInfo.label;
+
+    if (!Number.isFinite(dist) || dist <= 0) {
+      scooterPreviewBattEl.textContent = "-- %";
+      scooterPreviewBattSubEl.textContent = "Estimated";
+      scooterPreviewCostEl.textContent = "--";
+      scooterPreviewCostKmEl.textContent = "-- / km";
+      scooterPreviewRaizeEl.textContent = "--";
+      scooterPreviewSavedEl.textContent = "Enter distance";
+      scooterPreviewChargeTimeEl.textContent = "--";
+      return;
+    }
+
+    const calc = computeScooterRideCosts(dist, mode, rate, manualBatt);
+    scooterPreviewBattEl.textContent = `${calc.batteryUsedPct.toFixed(1)}%`;
+    scooterPreviewBattSubEl.textContent = calc.batteryIsActual ? "Actual logged" : "Estimated";
+    scooterPreviewCostEl.textContent = formatPeso(calc.elecCost);
+    scooterPreviewCostKmEl.textContent = `${formatPeso(calc.costPerKm)} / km`;
+    scooterPreviewChargeTimeEl.textContent = formatScooterDurationCompact(calc.chargeMinutes);
+
+    const raizeRef = getRaizeReferenceCost(dist);
+    if (raizeRef && raizeRef.totalCost !== null) {
+      scooterPreviewRaizeEl.textContent = formatPeso(raizeRef.totalCost);
+      const saved = raizeRef.totalCost - calc.elecCost;
+      scooterPreviewSavedEl.textContent =
+        saved >= 0 ? `Save ${formatPeso(saved)}` : "Gas + Maint.";
+    } else {
+      scooterPreviewRaizeEl.textContent = "--";
+      scooterPreviewSavedEl.textContent = "Raize ref.";
+    }
+  }
+
+  function resetScooterRideForm({ keepDefaults = true } = {}) {
+    scooterEditingId = null;
+    scooterAttachedRoute = null;
+    updateScooterAttachedBanner();
+    scooterSubmitBtn.textContent = "Save Ride";
+    scooterResetBtn.textContent = "Clear";
+    clearScooterFormError();
+    setScooterCurrentDateTime();
+    scooterRideDistanceInput.value = "";
+    scooterRideBattUsedInput.value = "";
+    scooterRideNoteInput.value = "";
+    if (!keepDefaults) {
+      scooterRideModeSelect.value = scooterMode;
+      scooterRideKwhRateInput.value = scooterKwhRate.toFixed(2);
+    }
+    updateScooterRidePreview();
+  }
+
+  function renderScooterStats() {
+    const totals = scooterRides.reduce(
+      (acc, ride) => {
+        acc.distance += ride.distanceKm || 0;
+        acc.elecCost += Number.isFinite(ride.elecCost) ? ride.elecCost : 0;
+        acc.battPct += Number.isFinite(ride.batteryUsedPct) ? ride.batteryUsedPct : 0;
+        return acc;
+      },
+      { distance: 0, elecCost: 0, battPct: 0 }
+    );
+
+    const avgCostPerKm = totals.distance > 0 ? totals.elecCost / totals.distance : 0;
+    const fullCharges = totals.battPct / 100;
+    const raizeRef = getRaizeReferenceCost(totals.distance);
+    const raizeTotal = raizeRef?.totalCost ?? 0;
+    const saved = Math.max(0, raizeTotal - totals.elecCost);
+
+    scooterStatDistanceEl.textContent = `${formatNumber(totals.distance, 2)} km`;
+    scooterStatCountEl.textContent = `${scooterRides.length} ride${scooterRides.length === 1 ? "" : "s"} logged`;
+    scooterStatCostEl.textContent = formatPeso(totals.elecCost);
+    scooterStatCostKmEl.textContent = `${formatPeso(avgCostPerKm)} / km`;
+    scooterStatBattEl.textContent = `${Math.round(totals.battPct)}%`;
+    scooterStatChargesEl.textContent = `${formatNumber(fullCharges, 1)} full charge${fullCharges === 1 ? "" : "s"}`;
+    scooterStatSavedEl.textContent = formatPeso(saved);
+    scooterStatRaizeRefEl.textContent = `Raize est: ${formatPeso(raizeTotal)}`;
+  }
+
+  function getFilteredScooterRides() {
+    const sorted = sortTripsNewestFirst(scooterRides);
+    if (scooterActiveFilter === "gps") {
+      return sorted.filter((r) => Boolean(r.route?.points?.length));
+    }
+    return sorted;
+  }
+
+  function renderScooterRideHistory() {
+    const hasAny = scooterRides.length > 0;
+    const filtered = getFilteredScooterRides();
+    const hasFiltered = filtered.length > 0;
+
+    scooterExportCsvBtn.disabled = !hasAny;
+    scooterClearAllBtn.disabled = !hasAny;
+
+    if (!hasAny) {
+      scooterEmptyStateEl.querySelector("p").textContent = "No scooter rides logged yet.";
+      scooterEmptyStateEl.querySelector("span").textContent =
+        "Use the Live Ride Map or enter your ride details to record your first PrismZ1 trip.";
+    } else if (!hasFiltered) {
+      scooterEmptyStateEl.querySelector("p").textContent = "No matching rides.";
+      scooterEmptyStateEl.querySelector("span").textContent =
+        "Try switching the filter back to All.";
+    }
+
+    scooterEmptyStateEl.hidden = hasFiltered;
+    scooterTableWrapEl.hidden = !hasFiltered;
+
+    scooterRideTbody.replaceChildren();
+    if (!hasFiltered) return;
+
+    for (const ride of filtered) {
+      const tr = document.createElement("tr");
+      const hasRoute = Boolean(
+        ride.route && Array.isArray(ride.route.points) && ride.route.points.length > 0
+      );
+
+      // Date, Time, Tags & Places
+      const tdDate = document.createElement("td");
+      const dateSpan = document.createElement("span");
+      dateSpan.className = "date-main";
+      dateSpan.textContent = formatDisplayDate(ride.date);
+
+      const timeSpan = document.createElement("span");
+      timeSpan.className = "time-sub";
+      timeSpan.textContent = formatDisplayTime(ride.time);
+
+      tdDate.append(dateSpan, timeSpan);
+
+      if (hasRoute || ride.note) {
+        const tagRow = document.createElement("div");
+        tagRow.className = "tag-row";
+        if (hasRoute) {
+          const gpsBadge = document.createElement("span");
+          gpsBadge.className = "gps-tag";
+          gpsBadge.textContent = "GPS Route";
+          tagRow.append(gpsBadge);
+        }
+        if (ride.note) {
+          const noteBadge = document.createElement("span");
+          noteBadge.className = "note-tag";
+          noteBadge.textContent = ride.note;
+          tagRow.append(noteBadge);
+        }
+        tdDate.append(tagRow);
+      }
+
+      if (hasRoute && ride.route.places?.length) {
+        const placesSpan = document.createElement("span");
+        placesSpan.className = "places-preview";
+        placesSpan.textContent = formatPlacesSummary(ride.route.places);
+        tdDate.append(placesSpan);
+      }
+
+      // Speed Mode
+      const tdMode = document.createElement("td");
+      tdMode.dataset.label = "Mode";
+      const modeBadge = document.createElement("span");
+      modeBadge.className = "scooter-mode-badge";
+      modeBadge.textContent = SCOOTER_MODES[ride.mode]?.label || "Speed 1";
+      tdMode.append(modeBadge);
+
+      // Distance & Avg Speed
+      const tdDist = document.createElement("td");
+      tdDist.dataset.label = "Distance";
+      const distMain = document.createElement("span");
+      distMain.className = "cell-main";
+      distMain.textContent = `${formatNumber(ride.distanceKm, 2)} km`;
+      tdDist.append(distMain);
+      if (ride.avgSpeedKmh !== undefined && ride.avgSpeedKmh !== null) {
+        const spdSub = document.createElement("span");
+        spdSub.className = "cell-sub";
+        spdSub.textContent = `Avg ${formatNumber(ride.avgSpeedKmh, 1)} km/h`;
+        tdDist.append(spdSub);
+      }
+
+      // Battery Used
+      const tdBatt = document.createElement("td");
+      tdBatt.dataset.label = "Battery";
+      const battMain = document.createElement("span");
+      battMain.className = "cell-main";
+      battMain.textContent = ride.batteryIsActual
+        ? `${formatNumber(ride.batteryUsedPct, 0)}%`
+        : `~${formatNumber(ride.batteryUsedPct, 1)}%`;
+      const battSub = document.createElement("span");
+      battSub.className = "cell-sub";
+      battSub.textContent = ride.batteryIsActual ? "Actual" : "Estimated";
+      tdBatt.append(battMain, battSub);
+
+      // Electricity Cost
+      const tdCost = document.createElement("td");
+      tdCost.dataset.label = "Elec. Cost";
+      const costMain = document.createElement("span");
+      costMain.className = "scooter-cell-main";
+      costMain.textContent = formatPeso(ride.elecCost);
+      const costSub = document.createElement("span");
+      costSub.className = "scooter-cell-sub";
+      costSub.textContent = `${formatPeso(ride.costPerKm)}/km`;
+      tdCost.append(costMain, costSub);
+
+      // Savings vs Raize
+      const tdVsRaize = document.createElement("td");
+      tdVsRaize.dataset.label = "vs. Raize";
+      const raizeRef = getRaizeReferenceCost(ride.distanceKm);
+      if (raizeRef && raizeRef.totalCost !== null) {
+        const saved = raizeRef.totalCost - ride.elecCost;
+        const rMain = document.createElement("span");
+        rMain.className = "cell-main";
+        rMain.textContent = saved >= 0 ? `Save ${formatPeso(saved)}` : formatPeso(raizeRef.totalCost);
+        const rSub = document.createElement("span");
+        rSub.className = "cell-sub";
+        rSub.textContent = `Raize ${formatPeso(raizeRef.totalCost)}`;
+        tdVsRaize.append(rMain, rSub);
+      } else {
+        tdVsRaize.textContent = "—";
+      }
+
+      // Actions
+      const tdActions = document.createElement("td");
+      const actionsWrap = document.createElement("div");
+      actionsWrap.className = "row-actions";
+
+      if (hasRoute) {
+        const mapBtn = document.createElement("button");
+        mapBtn.type = "button";
+        mapBtn.className = "btn-icon map-btn";
+        mapBtn.textContent = "View Map";
+        mapBtn.addEventListener("click", () => openRouteModal(ride, { isScooter: true }));
+        actionsWrap.append(mapBtn);
+      }
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn-icon";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", () => startEditScooterRide(ride.id));
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "btn-icon delete";
+      deleteBtn.textContent = "Delete";
+      deleteBtn.addEventListener("click", () => deleteScooterRide(ride.id));
+
+      actionsWrap.append(editBtn, deleteBtn);
+      tdActions.append(actionsWrap);
+
+      tr.append(tdDate, tdMode, tdDist, tdBatt, tdCost, tdVsRaize, tdActions);
+      scooterRideTbody.append(tr);
+    }
+  }
+
+  function renderScooterRidesAll() {
+    renderScooterStats();
+    renderScooterRideHistory();
+  }
+
+  function startEditScooterRide(id) {
+    const ride = scooterRides.find((item) => item.id === id);
+    if (!ride) return;
+
+    scooterEditingId = ride.id;
+    scooterAttachedRoute = ride.route || null;
+    updateScooterAttachedBanner();
+
+    scooterRideDateInput.value = ride.date;
+    scooterRideTimeInput.value = ride.time;
+    scooterRideDistanceInput.value = String(ride.distanceKm);
+    scooterRideModeSelect.value = SCOOTER_MODES[ride.mode] ? ride.mode : scooterMode;
+    scooterRideBattUsedInput.value = ride.batteryIsActual ? String(ride.batteryUsedPct) : "";
+    scooterRideKwhRateInput.value = Number(ride.kwhRate || scooterKwhRate).toFixed(2);
+    scooterRideNoteInput.value = ride.note || "";
+
+    scooterSubmitBtn.textContent = "Update Ride";
+    scooterResetBtn.textContent = "Cancel Edit";
+    clearScooterFormError();
+    updateScooterRidePreview();
+    setActiveTab("scooter");
+    scooterRideForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    scooterRideDistanceInput.focus();
+  }
+
+  function deleteScooterRide(id) {
+    scooterRides = scooterRides.filter((item) => item.id !== id);
+    if (scooterEditingId === id) {
+      resetScooterRideForm();
+    }
+    saveScooterRides();
+    renderScooterRidesAll();
+    cloudDeleteScooterRide(id);
+    showToast("Scooter ride deleted");
+  }
+
+  function exportScooterRidesToCsv() {
+    if (scooterRides.length === 0) return;
+
+    const headers = [
+      "Date",
+      "Time",
+      "Speed Mode",
+      "Distance (km)",
+      "Avg Speed (km/h)",
+      "Max Speed (km/h)",
+      "Battery Used (%)",
+      "Battery Type",
+      "Rate (PHP/kWh)",
+      "Electricity Cost",
+      "Cost / km",
+      "Raize Est. Cost",
+      "Saved vs Raize",
+      "Places Visited",
+      "Note",
+    ];
+
+    const rows = sortTripsNewestFirst(scooterRides).map((r) => {
+      const raizeRef = getRaizeReferenceCost(r.distanceKm);
+      const raizeCost = raizeRef?.totalCost ?? null;
+      const saved = raizeCost !== null ? raizeCost - r.elecCost : null;
+      return [
+        r.date,
+        r.time,
+        SCOOTER_MODES[r.mode]?.label || "Speed 1",
+        r.distanceKm.toFixed(2),
+        r.avgSpeedKmh !== undefined && r.avgSpeedKmh !== null ? r.avgSpeedKmh.toFixed(1) : "",
+        r.maxSpeedKmh !== undefined && r.maxSpeedKmh !== null ? r.maxSpeedKmh.toFixed(1) : "",
+        r.batteryUsedPct.toFixed(1),
+        r.batteryIsActual ? "Actual" : "Estimated",
+        Number(r.kwhRate || scooterKwhRate).toFixed(2),
+        r.elecCost.toFixed(2),
+        r.costPerKm.toFixed(2),
+        raizeCost !== null ? raizeCost.toFixed(2) : "",
+        saved !== null ? saved.toFixed(2) : "",
+        r.route?.places?.length
+          ? r.route.places
+              .map((p) =>
+                p.type === "stop" && p.durationMs
+                  ? `${p.name} (Stopped ${formatStopDuration(p.durationMs)})`
+                  : p.name
+              )
+              .join(" -> ")
+          : "",
+        r.note || "",
+      ];
+    });
+
+    const csvContent = [headers, ...rows]
+      .map((row) => row.map(escapeCsvCell).join(","))
+      .join("\r\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `prismz1-scooter-rides-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  scooterRideForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    clearScooterFormError();
+
+    const date = scooterRideDateInput.value.trim();
+    const time = scooterRideTimeInput.value.trim();
+    const distanceKm = Number.parseFloat(scooterRideDistanceInput.value);
+    const mode = SCOOTER_MODES[scooterRideModeSelect.value]
+      ? scooterRideModeSelect.value
+      : scooterMode;
+    const rawBatt = scooterRideBattUsedInput.value.trim();
+    const manualBatt = rawBatt === "" ? null : Number.parseFloat(rawBatt);
+    const kwhRate = Number.parseFloat(scooterRideKwhRateInput.value);
+    const note = scooterRideNoteInput.value.trim();
+
+    if (!date || !time) {
+      showScooterFormError("Please enter both the date and time of your ride.");
+      return;
+    }
+
+    if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
+      showScooterFormError("Please enter a valid distance rode greater than 0.");
+      scooterRideDistanceInput.focus();
+      return;
+    }
+
+    if (manualBatt !== null && (!Number.isFinite(manualBatt) || manualBatt < 0 || manualBatt > 100)) {
+      showScooterFormError("Battery used must be between 0 and 100%.");
+      scooterRideBattUsedInput.focus();
+      return;
+    }
+
+    if (!Number.isFinite(kwhRate) || kwhRate <= 0) {
+      showScooterFormError("Please enter a valid electricity rate (₱/kWh) greater than 0.");
+      scooterRideKwhRateInput.focus();
+      return;
+    }
+
+    const wasEditing = Boolean(scooterEditingId);
+    const existingRide = wasEditing
+      ? scooterRides.find((item) => item.id === scooterEditingId)
+      : null;
+    const calc = computeScooterRideCosts(distanceKm, mode, kwhRate, manualBatt);
+
+    const rideRecord = {
+      id: scooterEditingId || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
+      date,
+      time,
+      distanceKm,
+      mode,
+      kwhRate,
+      batteryUsedPct: calc.batteryUsedPct,
+      batteryIsActual: calc.batteryIsActual,
+      elecCost: calc.elecCost,
+      costPerKm: calc.costPerKm,
+      avgSpeedKmh: existingRide?.avgSpeedKmh ?? null,
+      maxSpeedKmh: existingRide?.maxSpeedKmh ?? null,
+      note,
+      route: scooterAttachedRoute || undefined,
+    };
+
+    if (wasEditing) {
+      scooterRides = scooterRides.map((item) => (item.id === scooterEditingId ? rideRecord : item));
+    } else {
+      scooterRides.push(rideRecord);
+    }
+
+    saveScooterRides();
+    renderScooterRidesAll();
+    cloudUpsertScooterRide(rideRecord);
+    resetScooterRideForm({ keepDefaults: true });
+    showToast(wasEditing ? "Scooter ride updated" : "Ride saved to Scooter History");
+  });
+
+  [
+    scooterRideDistanceInput,
+    scooterRideModeSelect,
+    scooterRideBattUsedInput,
+    scooterRideKwhRateInput,
+  ].forEach((el) => {
+    el.addEventListener("input", () => {
+      clearScooterFormError();
+      updateScooterRidePreview();
+    });
+    el.addEventListener("change", () => {
+      clearScooterFormError();
+      updateScooterRidePreview();
+    });
+  });
+
+  scooterSetNowBtn.addEventListener("click", setScooterCurrentDateTime);
+  scooterResetBtn.addEventListener("click", () => resetScooterRideForm({ keepDefaults: true }));
+  scooterClearAttachedBtn.addEventListener("click", () => {
+    scooterAttachedRoute = null;
+    updateScooterAttachedBanner();
+  });
+
+  scooterFilterButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      scooterActiveFilter = btn.dataset.scooterFilter;
+      scooterFilterButtons.forEach((b) => b.classList.toggle("active", b === btn));
+      renderScooterRideHistory();
+    });
+  });
+
+  scooterExportCsvBtn.addEventListener("click", exportScooterRidesToCsv);
+  scooterClearAllBtn.addEventListener("click", () => {
+    if (scooterRides.length === 0) return;
+    if (window.confirm("Clear all saved PrismZ1 Scooter rides?")) {
+      scooterRides = [];
+      saveScooterRides();
+      resetScooterRideForm({ keepDefaults: true });
+      renderScooterRidesAll();
+      cloudClearAllScooterRides();
+      showToast("All scooter rides cleared");
+    }
+  });
+
   // --- PrismZ1 Electric Scooter UI & Logic ---
   function renderScooterModeUi() {
     const modeInfo = SCOOTER_MODES[scooterMode] || SCOOTER_MODES["1"];
     scooterActiveModePill.textContent = modeInfo.label;
     scooterRangeLabelEl.textContent = `Remaining Range (${modeInfo.label})`;
     compareModeNameEl.textContent = modeInfo.label;
+    if (!scooterEditingId) {
+      scooterRideModeSelect.value = scooterMode;
+    }
     scooterModeButtons.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.mode === scooterMode);
     });
     updateScooterRemainingRange();
+    updateScooterRidePreview();
   }
 
   function updateScooterRemainingRange() {
@@ -2959,6 +4191,9 @@
     const val = Number.parseFloat(scooterKwhRateInput.value);
     if (Number.isFinite(val) && val > 0) {
       scooterKwhRate = val;
+      if (!scooterEditingId) {
+        scooterRideKwhRateInput.value = scooterKwhRate.toFixed(2);
+      }
       try {
         localStorage.setItem(SCOOTER_KWH_KEY, String(scooterKwhRate));
       } catch {
@@ -2967,6 +4202,7 @@
       scheduleSettingsSync();
       renderScooterRateTable();
       updateScooterTripSimulator();
+      updateScooterRidePreview();
       renderAll();
       updatePreview();
     }
@@ -3000,10 +4236,14 @@
 
   // Initialize
   applyMapTheme(mapTheme);
+  syncTrafficUi();
   setCurrentDateTime();
+  setScooterCurrentDateTime();
   renderMaintTable();
   loadSavedInputs();
   renderScooterUi();
+  updateScooterRidePreview();
+  renderScooterRidesAll();
   updatePreview();
   renderAll();
   restoreActiveTrackingIfAny();
