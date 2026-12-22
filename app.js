@@ -78,6 +78,9 @@
   const authForm = document.getElementById("auth-form");
   const authEmailInput = document.getElementById("auth-email");
   const authPasswordInput = document.getElementById("auth-password");
+  const togglePasswordBtn = document.getElementById("toggle-password-btn");
+  const eyeOpenIcon = document.getElementById("eye-open-icon");
+  const eyeClosedIcon = document.getElementById("eye-closed-icon");
   const authSigninBtn = document.getElementById("auth-signin-btn");
   const authSignupBtn = document.getElementById("auth-signup-btn");
   const authMessageEl = document.getElementById("auth-message");
@@ -2063,8 +2066,17 @@
     authMessageEl.hidden = false;
   }
 
+  function setPasswordVisible(visible) {
+    authPasswordInput.type = visible ? "text" : "password";
+    eyeOpenIcon.hidden = visible;
+    eyeClosedIcon.hidden = !visible;
+    togglePasswordBtn.setAttribute("aria-pressed", String(visible));
+    togglePasswordBtn.setAttribute("aria-label", visible ? "Hide password" : "Show password");
+  }
+
   function openSyncModal() {
     setAuthMessage("");
+    setPasswordVisible(false);
     syncModalEl.hidden = false;
     if (!currentUser) {
       authEmailInput.focus();
@@ -2072,6 +2084,7 @@
   }
 
   function closeSyncModal() {
+    setPasswordVisible(false);
     syncModalEl.hidden = true;
   }
 
@@ -2318,6 +2331,11 @@
 
   headerSyncBtn.addEventListener("click", openSyncModal);
   closeSyncModalBtn.addEventListener("click", closeSyncModal);
+  togglePasswordBtn.addEventListener("click", () => {
+    const isHidden = authPasswordInput.type === "password";
+    setPasswordVisible(isHidden);
+    authPasswordInput.focus();
+  });
   syncModalEl.addEventListener("click", (event) => {
     if (event.target === syncModalEl) closeSyncModal();
   });
