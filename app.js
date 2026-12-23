@@ -176,8 +176,12 @@
   const gmapPillDistEl = document.getElementById("gmap-pill-dist");
   const gmapPillTimeEl = document.getElementById("gmap-pill-time");
   const mapExpandBtn = document.getElementById("map-expand-btn");
+  const mapDirectionsBtn = document.getElementById("map-directions-btn");
+  const mapDirectionsFab = document.getElementById("map-directions-fab");
   const mapTrafficSetupBtn = document.getElementById("map-traffic-setup-btn");
   const mapTrafficFab = document.getElementById("map-traffic-fab");
+  const raizeTrafficLegendEl = document.getElementById("raize-traffic-legend");
+  const raizePickBannerEl = document.getElementById("raize-pick-banner");
   const mapThemeBtn = document.getElementById("map-theme-btn");
   const mapRecenterBtn = document.getElementById("map-recenter-btn");
   const hudCurrentSpeedEl = document.getElementById("hud-current-speed");
@@ -253,8 +257,12 @@
   const scooterGmapPillDistEl = document.getElementById("scooter-gmap-pill-dist");
   const scooterGmapPillTimeEl = document.getElementById("scooter-gmap-pill-time");
   const scooterMapExpandBtn = document.getElementById("scooter-map-expand-btn");
+  const scooterMapDirectionsBtn = document.getElementById("scooter-map-directions-btn");
+  const scooterMapDirectionsFab = document.getElementById("scooter-map-directions-fab");
   const scooterMapTrafficSetupBtn = document.getElementById("scooter-map-traffic-setup-btn");
   const scooterMapTrafficFab = document.getElementById("scooter-map-traffic-fab");
+  const scooterTrafficLegendEl = document.getElementById("scooter-traffic-legend");
+  const scooterPickBannerEl = document.getElementById("scooter-pick-banner");
   const scooterMapThemeBtn = document.getElementById("scooter-map-theme-btn");
   const scooterMapRecenterBtn = document.getElementById("scooter-map-recenter-btn");
   const scooterHudCurrentSpeedEl = document.getElementById("scooter-hud-current-speed");
@@ -269,6 +277,9 @@
   const scooterRideDateInput = document.getElementById("scooter-ride-date");
   const scooterRideTimeInput = document.getElementById("scooter-ride-time");
   const scooterRideDistanceInput = document.getElementById("scooter-ride-distance");
+  const scooterDistSourceBadgeEl = document.getElementById("scooter-dist-source-badge");
+  const scooterDistLockHintEl = document.getElementById("scooter-dist-lock-hint");
+  const scooterDistUnlockBtn = document.getElementById("scooter-dist-unlock-btn");
   const scooterRideModeSelect = document.getElementById("scooter-ride-mode");
   const scooterRideBattUsedInput = document.getElementById("scooter-ride-batt-used");
   const scooterRideKwhRateInput = document.getElementById("scooter-ride-kwh-rate");
@@ -350,24 +361,30 @@
 
   // Live tracker state (shared GPS engine for Toyota Raize & PrismZ1 Scooter)
   let trackingState = null;
+  let lastKnownLocation = null; // { lat, lng, accuracy, ts }
+  let idleWatchId = null;
   const trackerMaps = {
     raize: {
       map: null,
       polylineCasing: null,
       polyline: null,
       startMarker: null,
+      accuracyCircle: null,
       haloMarker: null,
       currentMarker: null,
       autoFollow: true,
+      hasCenteredOnGps: false,
     },
     scooter: {
       map: null,
       polylineCasing: null,
       polyline: null,
       startMarker: null,
+      accuracyCircle: null,
       haloMarker: null,
       currentMarker: null,
       autoFollow: true,
+      hasCenteredOnGps: false,
     },
   };
   let historyMap = null;
@@ -508,11 +525,19 @@
     tabButtons.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === tabName);
     });
-    if (tabName === "track" && trackerMaps.raize.map) {
-      setTimeout(() => trackerMaps.raize.map && trackerMaps.raize.map.invalidateSize(), 60);
+    if (tabName === "track") {
+      if (!trackerMaps.raize.map) {
+        initIdleMap("raize");
+      } else {
+        setTimeout(() => trackerMaps.raize.map && trackerMaps.raize.map.invalidateSize(), 60);
+      }
     }
-    if (tabName === "scooter" && trackerMaps.scooter.map) {
-      setTimeout(() => trackerMaps.scooter.map && trackerMaps.scooter.map.invalidateSize(), 60);
+    if (tabName === "scooter") {
+      if (!trackerMaps.scooter.map) {
+        setTimeout(() => initIdleMap("scooter"), 40);
+      } else {
+        setTimeout(() => trackerMaps.scooter.map && trackerMaps.scooter.map.invalidateSize(), 60);
+      }
     }
   }
 
@@ -972,6 +997,8 @@
       if (!btn) return;
       btn.textContent = isOn ? "Traffic: On" : "Traffic";
     });
+    if (raizeTrafficLegendEl) raizeTrafficLegendEl.hidden = !isOn;
+    if (scooterTrafficLegendEl) scooterTrafficLegendEl.hidden = !isOn;
   }
 
   function syncTrafficLayerForMap(map, vehicle = "raize") {
@@ -982,15 +1009,24 @@
     }
     if (!trafficEnabled || !tomtomApiKey) return;
 
+    if (!map.getPane("trafficPane")) {
+      const pane = map.createPane("trafficPane");
+      pane.style.zIndex = "415";
+      pane.style.pointerEvents = "none";
+    }
+
     const style = mapTheme === "dark" ? "relative0-dark" : "relative0";
     const layer = window.L.tileLayer(
-      `https://api.tomtom.com/traffic/map/4/tile/flow/${style}/{z}/{x}/{y}.png?thickness=8&key=${encodeURIComponent(
+      `https://api.tomtom.com/traffic/map/4/tile/flow/${style}/{z}/{x}/{y}.png?thickness=10&key=${encodeURIComponent(
         tomtomApiKey
       )}`,
       {
+        pane: "trafficPane",
+        tileSize: 256,
+        maxNativeZoom: 20,
         maxZoom: 20,
-        opacity: 0.86,
-        zIndex: 450,
+        opacity: 0.9,
+        crossOrigin: true,
         attribution: "&copy; TomTom Traffic",
       }
     );
@@ -1010,6 +1046,13 @@
 
   function refreshAllTrafficLayers() {
     syncTrafficUi();
+    if (trafficEnabled && tomtomApiKey) {
+      const activeTab = gridLayout?.dataset?.activeTab || "track";
+      const activeVehicle = activeTab === "scooter" ? "scooter" : "raize";
+      if (!trackerMaps[activeVehicle].map) {
+        initIdleMap(activeVehicle);
+      }
+    }
     syncTrafficLayerForMap(trackerMaps.raize.map, "raize");
     syncTrafficLayerForMap(trackerMaps.scooter.map, "scooter");
   }
@@ -1054,6 +1097,14 @@
       attributionControl: true,
     });
     window.L.control.zoom({ position: "bottomright" }).addTo(map);
+
+    // Custom panes so TomTom traffic (415) sits ABOVE MapLibre GL (overlayPane 400)
+    // and route polylines (440) sit crisp above traffic.
+    const trafficPane = map.createPane("trafficPane");
+    trafficPane.style.zIndex = "415";
+    trafficPane.style.pointerEvents = "none";
+    const routePane = map.createPane("routePane");
+    routePane.style.zIndex = "440";
 
     // Prefer crisp OpenFreeMap vector tiles (Bright for Day, Dark for Night) via MapLibre GL
     if (typeof window.L.maplibreGL === "function" && typeof window.maplibregl !== "undefined") {
@@ -1163,7 +1214,61 @@
     }
   }
 
-  function ensureLiveMap(lat, lng, vehicle = "raize") {
+  function updateCurrentLocationVisuals(lat, lng, accuracy = 25, vehicle = "raize") {
+    const ui = getTrackerUi(vehicle);
+    const mapState = trackerMaps[vehicle];
+    if (!mapState.map || typeof window.L === "undefined") return;
+
+    const radiusM = Math.min(120, Math.max(18, Number.isFinite(accuracy) ? accuracy : 25));
+
+    if (!mapState.accuracyCircle) {
+      mapState.accuracyCircle = window.L.circle([lat, lng], {
+        pane: "routePane",
+        radius: radiusM,
+        color: ui.routeColor,
+        weight: 1,
+        opacity: 0.35,
+        fillColor: ui.haloFill,
+        fillOpacity: 0.14,
+        interactive: false,
+      }).addTo(mapState.map);
+    } else {
+      mapState.accuracyCircle.setLatLng([lat, lng]);
+      mapState.accuracyCircle.setRadius(radiusM);
+    }
+
+    if (!mapState.haloMarker) {
+      mapState.haloMarker = window.L.circleMarker([lat, lng], {
+        pane: "routePane",
+        radius: 15,
+        color: ui.routeColor,
+        weight: 1,
+        opacity: 0.38,
+        fillColor: ui.haloFill,
+        fillOpacity: 0.24,
+        interactive: false,
+      }).addTo(mapState.map);
+    } else {
+      mapState.haloMarker.setLatLng([lat, lng]);
+    }
+
+    if (!mapState.currentMarker) {
+      mapState.currentMarker = window.L.circleMarker([lat, lng], {
+        pane: "routePane",
+        radius: 8,
+        color: "#ffffff",
+        weight: 3,
+        fillColor: ui.routeColor,
+        fillOpacity: 1,
+      })
+        .bindPopup("Your current location")
+        .addTo(mapState.map);
+    } else {
+      mapState.currentMarker.setLatLng([lat, lng]);
+    }
+  }
+
+  function ensureLiveMap(lat, lng, vehicle = "raize", zoom = 16) {
     const ui = getTrackerUi(vehicle);
     const mapState = trackerMaps[vehicle];
     ui.placeholder.hidden = true;
@@ -1177,6 +1282,7 @@
     if (!mapState.map) {
       mapState.map = createLeafletMap(ui.mapContainerId, vehicle);
       mapState.polylineCasing = window.L.polyline([], {
+        pane: "routePane",
         color: ui.casingColor,
         weight: 8,
         opacity: 0.75,
@@ -1184,6 +1290,7 @@
         lineCap: "round",
       }).addTo(mapState.map);
       mapState.polyline = window.L.polyline([], {
+        pane: "routePane",
         color: ui.routeColor,
         weight: 4.5,
         opacity: 0.98,
@@ -1195,10 +1302,73 @@
         mapState.autoFollow = false;
         ui.recenterBtn.classList.remove("active");
       });
+
+      mapState.map.on("click", (event) => {
+        handleDirectionsMapClick(vehicle, event.latlng);
+      });
     }
 
-    mapState.map.setView([lat, lng], 16);
+    mapState.map.setView([lat, lng], zoom);
     setTimeout(() => mapState.map && mapState.map.invalidateSize(), 60);
+  }
+
+  function initIdleMap(vehicle = "raize") {
+    if (typeof window.L === "undefined") return;
+    const mapState = trackerMaps[vehicle];
+    const hasLoc = Boolean(lastKnownLocation);
+    const lat = hasLoc ? lastKnownLocation.lat : 14.5995;
+    const lng = hasLoc ? lastKnownLocation.lng : 120.9842;
+    const zoom = hasLoc ? 16 : 13;
+
+    if (!mapState.map) {
+      ensureLiveMap(lat, lng, vehicle, zoom);
+    } else {
+      setTimeout(() => mapState.map && mapState.map.invalidateSize(), 60);
+    }
+    if (hasLoc) {
+      updateCurrentLocationVisuals(lat, lng, lastKnownLocation.accuracy, vehicle);
+      if (!mapState.hasCenteredOnGps) {
+        mapState.map.setView([lat, lng], 16);
+        mapState.hasCenteredOnGps = true;
+      }
+    }
+  }
+
+  function applyIdleLocationUpdate(lat, lng, accuracy) {
+    lastKnownLocation = { lat, lng, accuracy: accuracy || 25, ts: Date.now() };
+    ["raize", "scooter"].forEach((vehicle) => {
+      const mapState = trackerMaps[vehicle];
+      if (!mapState.map) return;
+      if (trackingState && trackingState.vehicle === vehicle) return;
+      updateCurrentLocationVisuals(lat, lng, accuracy, vehicle);
+      if (!mapState.hasCenteredOnGps) {
+        mapState.map.setView([lat, lng], 16);
+        mapState.hasCenteredOnGps = true;
+      } else if (mapState.autoFollow) {
+        mapState.map.panTo([lat, lng], { animate: true });
+      }
+    });
+  }
+
+  function startIdleLocationWatch() {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        applyIdleLocationUpdate(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 }
+    );
+    if (idleWatchId !== null) {
+      navigator.geolocation.clearWatch(idleWatchId);
+    }
+    idleWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        applyIdleLocationUpdate(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
   }
 
   function resetLiveMapVisuals(vehicle = "raize") {
@@ -1207,8 +1377,12 @@
     mapState.autoFollow = true;
     ui.recenterBtn.classList.add("active");
     if (!mapState.map) {
-      ui.placeholder.textContent = ui.placeholderText;
-      ui.placeholder.hidden = false;
+      if (lastKnownLocation) {
+        initIdleMap(vehicle);
+      } else {
+        ui.placeholder.textContent = ui.placeholderText;
+        ui.placeholder.hidden = false;
+      }
       return;
     }
     if (mapState.polylineCasing) mapState.polylineCasing.setLatLngs([]);
@@ -1217,18 +1391,17 @@
       mapState.startMarker.remove();
       mapState.startMarker = null;
     }
-    if (mapState.haloMarker) {
-      mapState.haloMarker.remove();
-      mapState.haloMarker = null;
-    }
-    if (mapState.currentMarker) {
-      mapState.currentMarker.remove();
-      mapState.currentMarker = null;
+    if (lastKnownLocation) {
+      updateCurrentLocationVisuals(
+        lastKnownLocation.lat,
+        lastKnownLocation.lng,
+        lastKnownLocation.accuracy,
+        vehicle
+      );
     }
   }
 
-  function createOrUpdateLiveMarkers(points, vehicle = "raize") {
-    const ui = getTrackerUi(vehicle);
+  function createOrUpdateLiveMarkers(points, vehicle = "raize", accuracy = 25) {
     const mapState = trackerMaps[vehicle];
     if (!mapState.map || !window.L || points.length === 0) return;
     const first = points[0];
@@ -1240,6 +1413,7 @@
 
     if (!mapState.startMarker) {
       mapState.startMarker = window.L.circleMarker([first.lat, first.lng], {
+        pane: "routePane",
         radius: 7,
         color: "#ffffff",
         weight: 2,
@@ -1250,30 +1424,7 @@
         .addTo(mapState.map);
     }
 
-    if (!mapState.haloMarker) {
-      mapState.haloMarker = window.L.circleMarker([last.lat, last.lng], {
-        radius: 16,
-        color: ui.routeColor,
-        weight: 1,
-        opacity: 0.35,
-        fillColor: ui.haloFill,
-        fillOpacity: 0.22,
-      }).addTo(mapState.map);
-    } else {
-      mapState.haloMarker.setLatLng([last.lat, last.lng]);
-    }
-
-    if (!mapState.currentMarker) {
-      mapState.currentMarker = window.L.circleMarker([last.lat, last.lng], {
-        radius: 8,
-        color: "#ffffff",
-        weight: 3,
-        fillColor: ui.routeColor,
-        fillOpacity: 1,
-      }).addTo(mapState.map);
-    } else {
-      mapState.currentMarker.setLatLng([last.lat, last.lng]);
-    }
+    updateCurrentLocationVisuals(last.lat, last.lng, accuracy, vehicle);
   }
 
   function getLiveAverageSpeedKmh() {
@@ -1536,6 +1687,7 @@
     const mapState = trackerMaps[vehicle];
     const { latitude: lat, longitude: lng, accuracy, speed } = position.coords;
     const ts = position.timestamp || Date.now();
+    lastKnownLocation = { lat, lng, accuracy: accuracy || 25, ts };
 
     if (trackingState.points.length > 0 && accuracy > MAX_ACCEPTABLE_ACCURACY_M) {
       return;
@@ -1550,7 +1702,7 @@
       trackingState.points.push({ lat, lng, ts });
       trackingState.dwellAnchor = { lat, lng, ts, recorded: false };
       ensureLiveMap(lat, lng, vehicle);
-      createOrUpdateLiveMarkers(trackingState.points, vehicle);
+      createOrUpdateLiveMarkers(trackingState.points, vehicle, accuracy);
       updateTrackerMetrics();
       saveActiveTrackingState();
       return;
@@ -1560,11 +1712,17 @@
     const stepKm = haversineKm(lastPt.lat, lastPt.lng, lat, lng);
     const dtMs = Math.max(0, ts - (lastPt.ts || ts));
 
+    // Ignore stationary GPS jitter so real-world distance matches map apps accurately
+    const isLikelyJitter =
+      accuracy > 25 &&
+      stepKm < 0.015 &&
+      (typeof speed !== "number" || !Number.isFinite(speed) || speed < 0.6);
+
     // Compute live speed from GPS speed or distance/time fallback
     let nextSpeedKmh = null;
     if (typeof speed === "number" && Number.isFinite(speed) && speed >= 0) {
       nextSpeedKmh = speed * 3.6;
-    } else if (stepKm >= MIN_STEP_KM && dtMs >= 1000) {
+    } else if (!isLikelyJitter && stepKm >= MIN_STEP_KM && dtMs >= 1000) {
       nextSpeedKmh = Math.min(180, stepKm / (dtMs / 3600000));
     }
     if (nextSpeedKmh !== null) {
@@ -1573,11 +1731,11 @@
       trackingState.lastSpeedAt = Date.now();
     }
 
-    if (stepKm >= MIN_STEP_KM) {
+    if (!isLikelyJitter && stepKm >= MIN_STEP_KM) {
       const newPt = { lat, lng, ts };
       trackingState.distanceKm += stepKm;
       trackingState.points.push(newPt);
-      createOrUpdateLiveMarkers(trackingState.points, vehicle);
+      createOrUpdateLiveMarkers(trackingState.points, vehicle, accuracy);
 
       if (mapState.map && mapState.autoFollow) {
         mapState.map.panTo([lat, lng], { animate: true });
@@ -1823,6 +1981,7 @@
         date: finished.startDate,
         time: finished.startTime,
         distanceKm,
+        distanceSource: "app_gps",
         mode,
         kwhRate,
         batteryUsedPct: rideCalc.batteryUsedPct,
@@ -1836,6 +1995,7 @@
           points: storedPoints,
           places,
           durationMs,
+          gpsDistanceKm: distanceKm,
         },
       };
 
@@ -1846,8 +2006,12 @@
 
       setTrackingButtons(false, "scooter");
       setTrackerStatus("idle", "scooter");
-      setTrackerNotice("GPS ride and electricity cost saved to Scooter History!", false, "scooter");
-      showToast("GPS ride saved to Scooter History");
+      setTrackerNotice(
+        `Saved using App GPS distance (${distanceKm.toFixed(2)} km) — scooter dashboard odometer ignored.`,
+        false,
+        "scooter"
+      );
+      showToast(`PrismZ1 ride saved (${distanceKm.toFixed(2)} km App GPS)`);
       return;
     }
 
@@ -2041,7 +2205,7 @@
         if (hasRoute) {
           const gpsBadge = document.createElement("span");
           gpsBadge.className = "gps-tag";
-          gpsBadge.textContent = "GPS Route";
+          gpsBadge.textContent = "App GPS";
           tagRow.append(gpsBadge);
         }
         if (trip.note) {
@@ -2677,10 +2841,28 @@
       mapState.map.setView([last.lat, last.lng], Math.max(mapState.map.getZoom(), 16), {
         animate: true,
       });
-    } else if (navigator.geolocation) {
+      return;
+    }
+    if (lastKnownLocation) {
+      ensureLiveMap(lastKnownLocation.lat, lastKnownLocation.lng, vehicle, 16);
+      updateCurrentLocationVisuals(
+        lastKnownLocation.lat,
+        lastKnownLocation.lng,
+        lastKnownLocation.accuracy,
+        vehicle
+      );
+    }
+    if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          ensureLiveMap(pos.coords.latitude, pos.coords.longitude, vehicle);
+          applyIdleLocationUpdate(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+          ensureLiveMap(pos.coords.latitude, pos.coords.longitude, vehicle, 16);
+          updateCurrentLocationVisuals(
+            pos.coords.latitude,
+            pos.coords.longitude,
+            pos.coords.accuracy,
+            vehicle
+          );
         },
         () => {},
         { enableHighAccuracy: true, timeout: 8000 }
@@ -3441,16 +3623,26 @@
     scooterFormErrorEl.hidden = true;
   }
 
+  function setScooterDistanceLock(locked) {
+    scooterRideDistanceInput.readOnly = Boolean(locked);
+    if (scooterDistSourceBadgeEl) scooterDistSourceBadgeEl.hidden = !locked;
+    if (scooterDistLockHintEl) scooterDistLockHintEl.hidden = !locked;
+  }
+
   function updateScooterAttachedBanner() {
     if (!scooterAttachedRoute) {
       scooterAttachedBannerEl.hidden = true;
       scooterAttachedSummaryEl.textContent = "";
+      setScooterDistanceLock(false);
       return;
     }
     const placeCount = scooterAttachedRoute.places?.length || 0;
     const pointCount = scooterAttachedRoute.points?.length || 0;
-    scooterAttachedSummaryEl.textContent = `${pointCount} GPS points, ${placeCount} places`;
+    const gpsDist = Number(scooterAttachedRoute.gpsDistanceKm);
+    const distPart = Number.isFinite(gpsDist) && gpsDist > 0 ? `${gpsDist.toFixed(2)} km App GPS · ` : "";
+    scooterAttachedSummaryEl.textContent = `${distPart}${pointCount} GPS points, ${placeCount} places`;
     scooterAttachedBannerEl.hidden = false;
+    setScooterDistanceLock(true);
   }
 
   function computeScooterRideCosts(
@@ -3635,7 +3827,7 @@
         if (hasRoute) {
           const gpsBadge = document.createElement("span");
           gpsBadge.className = "gps-tag";
-          gpsBadge.textContent = "GPS Route";
+          gpsBadge.textContent = "App GPS";
           tagRow.append(gpsBadge);
         }
         if (ride.note) {
@@ -3766,7 +3958,14 @@
 
     scooterRideDateInput.value = ride.date;
     scooterRideTimeInput.value = ride.time;
-    scooterRideDistanceInput.value = String(ride.distanceKm);
+    const gpsLockedDist = Number(ride.route?.gpsDistanceKm);
+    const hasGpsRoute = Boolean(ride.route?.points?.length);
+    scooterRideDistanceInput.value = String(
+      hasGpsRoute && Number.isFinite(gpsLockedDist) && gpsLockedDist > 0
+        ? gpsLockedDist
+        : ride.distanceKm
+    );
+    setScooterDistanceLock(hasGpsRoute);
     scooterRideModeSelect.value = SCOOTER_MODES[ride.mode] ? ride.mode : scooterMode;
     scooterRideBattUsedInput.value = ride.batteryIsActual ? String(ride.batteryUsedPct) : "";
     scooterRideKwhRateInput.value = Number(ride.kwhRate || scooterKwhRate).toFixed(2);
@@ -3955,6 +4154,13 @@
     scooterAttachedRoute = null;
     updateScooterAttachedBanner();
   });
+  if (scooterDistUnlockBtn) {
+    scooterDistUnlockBtn.addEventListener("click", () => {
+      setScooterDistanceLock(false);
+      scooterRideDistanceInput.focus();
+      showToast("Distance unlocked — app GPS is still recommended over scooter odometer");
+    });
+  }
 
   scooterFilterButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -4234,6 +4440,828 @@
     updateScooterTripSimulator();
   });
 
+  // --- Point A to Point B Open-Source Directions (Car, Motorcycle, Bus/Commute, Walk) ---
+  const directionsState = {
+    raize: {
+      open: false,
+      mode: "car",
+      origin: null,
+      destination: null,
+      pickingField: null,
+      route: null,
+      layers: { casing: null, line: null, extraLines: [], originMarker: null, destMarker: null },
+    },
+    scooter: {
+      open: false,
+      mode: "motorcycle",
+      origin: null,
+      destination: null,
+      pickingField: null,
+      route: null,
+      layers: { casing: null, line: null, extraLines: [], originMarker: null, destMarker: null },
+    },
+  };
+
+  function getDirectionsUi(vehicle = "raize") {
+    const p = vehicle === "scooter" ? "scooter" : "raize";
+    return {
+      panel: document.getElementById(`${p}-directions-panel`),
+      toggleBtn: vehicle === "scooter" ? scooterMapDirectionsBtn : mapDirectionsBtn,
+      toggleFab: vehicle === "scooter" ? scooterMapDirectionsFab : mapDirectionsFab,
+      closeBtn: document.getElementById(`${p}-dir-close-btn`),
+      modeBtns: document.querySelectorAll(`.dir-mode-btn[data-dir-vehicle="${p}"]`),
+      originInput: document.getElementById(`${p}-dir-origin`),
+      destInput: document.getElementById(`${p}-dir-dest`),
+      originSuggestions: document.getElementById(`${p}-dir-origin-suggestions`),
+      destSuggestions: document.getElementById(`${p}-dir-dest-suggestions`),
+      myLocBtn: document.getElementById(`${p}-dir-my-loc-btn`),
+      pickABtn: document.getElementById(`${p}-dir-pick-a-btn`),
+      pickBBtn: document.getElementById(`${p}-dir-pick-b-btn`),
+      swapBtn: document.getElementById(`${p}-dir-swap-btn`),
+      goBtn: document.getElementById(`${p}-dir-go-btn`),
+      clearBtn: document.getElementById(`${p}-dir-clear-btn`),
+      statusEl: document.getElementById(`${p}-dir-status`),
+      resultCard: document.getElementById(`${p}-dir-result`),
+      summaryEl: document.getElementById(`${p}-dir-summary`),
+      metaEl: document.getElementById(`${p}-dir-meta`),
+      stepsBtn: document.getElementById(`${p}-dir-steps-btn`),
+      useDistBtn: document.getElementById(`${p}-dir-use-dist-btn`),
+      sakayLink: document.getElementById(`${p}-dir-sakay-link`),
+      wazeLink: document.getElementById(`${p}-dir-waze-link`),
+      stepsList: document.getElementById(`${p}-dir-steps-list`),
+      pickBanner: vehicle === "scooter" ? scooterPickBannerEl : raizePickBannerEl,
+    };
+  }
+
+  function setDirectionsPickMode(vehicle, field) {
+    const state = directionsState[vehicle];
+    const ui = getDirectionsUi(vehicle);
+    state.pickingField = state.pickingField === field ? null : field;
+    if (ui.pickABtn) ui.pickABtn.classList.toggle("picking", state.pickingField === "origin");
+    if (ui.pickBBtn) ui.pickBBtn.classList.toggle("picking", state.pickingField === "destination");
+    if (ui.pickBanner) {
+      if (state.pickingField === "origin") {
+        ui.pickBanner.textContent = "Tap anywhere on the map to set Point A (Start)";
+        ui.pickBanner.hidden = false;
+      } else if (state.pickingField === "destination") {
+        ui.pickBanner.textContent = "Tap anywhere on the map to set Point B (Destination)";
+        ui.pickBanner.hidden = false;
+      } else {
+        ui.pickBanner.hidden = true;
+      }
+    }
+    if (state.pickingField && !trackerMaps[vehicle].map) {
+      initIdleMap(vehicle);
+    }
+  }
+
+  function toggleDirectionsPanel(vehicle = "raize", forceOpen) {
+    const state = directionsState[vehicle];
+    const ui = getDirectionsUi(vehicle);
+    if (!ui.panel) return;
+    state.open = typeof forceOpen === "boolean" ? forceOpen : !state.open;
+    ui.panel.hidden = !state.open;
+    if (ui.toggleFab) ui.toggleFab.classList.toggle("active", state.open);
+    if (ui.toggleBtn) ui.toggleBtn.textContent = state.open ? "Hide Dir." : "Directions";
+    if (!state.open) {
+      setDirectionsPickMode(vehicle, null);
+    } else {
+      if (!trackerMaps[vehicle].map) {
+        initIdleMap(vehicle);
+      }
+      // Pre-fill Point A with current GPS location if available and empty
+      if (!state.origin && lastKnownLocation) {
+        setDirectionPoint(vehicle, "origin", {
+          lat: lastKnownLocation.lat,
+          lng: lastKnownLocation.lng,
+          label: "My Current Location",
+        });
+      }
+    }
+    setTimeout(() => trackerMaps[vehicle].map && trackerMaps[vehicle].map.invalidateSize(), 80);
+  }
+
+  function createDirectionPinIcon(letter) {
+    return window.L.divIcon({
+      className: "",
+      html: `<div class="dir-map-pin ${letter === "A" ? "pin-a" : "pin-b"}">${letter}</div>`,
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
+    });
+  }
+
+  function syncDirectionMarkers(vehicle) {
+    const state = directionsState[vehicle];
+    const mapState = trackerMaps[vehicle];
+    if (!mapState.map || typeof window.L === "undefined") return;
+
+    if (state.origin) {
+      if (!state.layers.originMarker) {
+        const m = window.L.marker([state.origin.lat, state.origin.lng], {
+          icon: createDirectionPinIcon("A"),
+          draggable: true,
+        })
+          .bindPopup("Point A (Start) — drag to adjust")
+          .addTo(mapState.map);
+        m.on("dragend", async () => {
+          const pos = m.getLatLng();
+          const name = await reverseGeocode(pos.lat, pos.lng);
+          setDirectionPoint(vehicle, "origin", { lat: pos.lat, lng: pos.lng, label: name }, false);
+          if (state.destination) calculateDirections(vehicle);
+        });
+        state.layers.originMarker = m;
+      } else {
+        state.layers.originMarker.setLatLng([state.origin.lat, state.origin.lng]);
+      }
+    } else if (state.layers.originMarker) {
+      state.layers.originMarker.remove();
+      state.layers.originMarker = null;
+    }
+
+    if (state.destination) {
+      if (!state.layers.destMarker) {
+        const m = window.L.marker([state.destination.lat, state.destination.lng], {
+          icon: createDirectionPinIcon("B"),
+          draggable: true,
+        })
+          .bindPopup("Point B (Destination) — drag to adjust")
+          .addTo(mapState.map);
+        m.on("dragend", async () => {
+          const pos = m.getLatLng();
+          const name = await reverseGeocode(pos.lat, pos.lng);
+          setDirectionPoint(vehicle, "destination", { lat: pos.lat, lng: pos.lng, label: name }, false);
+          if (state.origin) calculateDirections(vehicle);
+        });
+        state.layers.destMarker = m;
+      } else {
+        state.layers.destMarker.setLatLng([state.destination.lat, state.destination.lng]);
+      }
+    } else if (state.layers.destMarker) {
+      state.layers.destMarker.remove();
+      state.layers.destMarker = null;
+    }
+  }
+
+  function setDirectionPoint(vehicle, field, point, autoPan = true) {
+    const state = directionsState[vehicle];
+    const ui = getDirectionsUi(vehicle);
+    if (!trackerMaps[vehicle].map) initIdleMap(vehicle);
+
+    if (field === "origin") {
+      state.origin = point;
+      if (ui.originInput) ui.originInput.value = point ? point.label : "";
+      if (ui.originSuggestions) ui.originSuggestions.hidden = true;
+    } else {
+      state.destination = point;
+      if (ui.destInput) ui.destInput.value = point ? point.label : "";
+      if (ui.destSuggestions) ui.destSuggestions.hidden = true;
+    }
+
+    syncDirectionMarkers(vehicle);
+    if (autoPan && point && trackerMaps[vehicle].map) {
+      trackerMaps[vehicle].map.panTo([point.lat, point.lng], { animate: true });
+    }
+  }
+
+  async function handleDirectionsMapClick(vehicle, latlng) {
+    const state = directionsState[vehicle];
+    if (!state.pickingField) return;
+    const field = state.pickingField;
+    setDirectionsPickMode(vehicle, null);
+
+    const tempLabel = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
+    setDirectionPoint(vehicle, field, { lat: latlng.lat, lng: latlng.lng, label: tempLabel }, false);
+
+    const resolved = await reverseGeocode(latlng.lat, latlng.lng);
+    if (field === "origin" && state.origin) {
+      state.origin.label = resolved;
+      const ui = getDirectionsUi(vehicle);
+      if (ui.originInput) ui.originInput.value = resolved;
+    } else if (field === "destination" && state.destination) {
+      state.destination.label = resolved;
+      const ui = getDirectionsUi(vehicle);
+      if (ui.destInput) ui.destInput.value = resolved;
+    }
+
+    if (state.origin && state.destination) {
+      calculateDirections(vehicle);
+    }
+  }
+
+  function clearDirectionRouteLines(vehicle) {
+    const state = directionsState[vehicle];
+    if (state.layers.casing) {
+      state.layers.casing.remove();
+      state.layers.casing = null;
+    }
+    if (state.layers.line) {
+      state.layers.line.remove();
+      state.layers.line = null;
+    }
+    state.layers.extraLines.forEach((l) => l.remove());
+    state.layers.extraLines = [];
+  }
+
+  function clearDirections(vehicle) {
+    const state = directionsState[vehicle];
+    const ui = getDirectionsUi(vehicle);
+    state.origin = null;
+    state.destination = null;
+    state.route = null;
+    setDirectionsPickMode(vehicle, null);
+    clearDirectionRouteLines(vehicle);
+    syncDirectionMarkers(vehicle);
+    if (ui.originInput) ui.originInput.value = "";
+    if (ui.destInput) ui.destInput.value = "";
+    if (ui.originSuggestions) ui.originSuggestions.hidden = true;
+    if (ui.destSuggestions) ui.destSuggestions.hidden = true;
+    if (ui.resultCard) ui.resultCard.hidden = true;
+    if (ui.stepsList) {
+      ui.stepsList.hidden = true;
+      ui.stepsList.replaceChildren();
+    }
+    if (ui.statusEl) ui.statusEl.textContent = "Search or tap Pin to pick A & B on map";
+  }
+
+  async function searchPlacesOpenSource(query) {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) return [];
+    const biasLat = lastKnownLocation ? lastKnownLocation.lat : 14.5995;
+    const biasLng = lastKnownLocation ? lastKnownLocation.lng : 120.9842;
+
+    // 1) Try Photon (fast OSM search, CORS-friendly, no API key)
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 4500);
+      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(
+        trimmed
+      )}&limit=5&lat=${biasLat.toFixed(4)}&lon=${biasLng.toFixed(4)}`;
+      const res = await fetch(url, { signal: controller.signal });
+      window.clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        const feats = Array.isArray(data?.features) ? data.features : [];
+        if (feats.length > 0) {
+          return feats.map((f) => {
+            const p = f.properties || {};
+            const [lng, lat] = f.geometry?.coordinates || [0, 0];
+            const main = p.name || p.street || p.city || trimmed;
+            const subParts = [p.street !== main ? p.street : null, p.city || p.county, p.state, p.country]
+              .filter(Boolean);
+            return {
+              lat,
+              lng,
+              main,
+              sub: subParts.join(", "),
+              label: subParts.length ? `${main}, ${subParts.slice(0, 2).join(", ")}` : main,
+            };
+          });
+        }
+      }
+    } catch {
+      // Fall through to Nominatim
+    }
+
+    // 2) Fallback: OpenStreetMap Nominatim
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 5000);
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
+        trimmed
+      )}&limit=5&countrycodes=ph`;
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      });
+      window.clearTimeout(timer);
+      if (!res.ok) return [];
+      const rows = await res.json();
+      if (!Array.isArray(rows)) return [];
+      return rows.map((r) => {
+        const parts = String(r.display_name || "").split(",").map((s) => s.trim());
+        const main = parts[0] || trimmed;
+        const sub = parts.slice(1, 4).join(", ");
+        return {
+          lat: Number.parseFloat(r.lat),
+          lng: Number.parseFloat(r.lon),
+          main,
+          sub,
+          label: sub ? `${main}, ${sub}` : main,
+        };
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  async function fetchOsrmRoute(origin, dest, profile = "car") {
+    const coordStr = `${origin.lng},${origin.lat};${dest.lng},${dest.lat}`;
+    const endpoints =
+      profile === "walk"
+        ? [
+            `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${coordStr}?overview=full&geometries=geojson&steps=true`,
+            `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=true`,
+          ]
+        : [
+            `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=true`,
+            `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=true`,
+          ];
+
+    for (let i = 0; i < endpoints.length; i += 1) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 6500);
+      try {
+        const res = await fetch(endpoints[i], { signal: controller.signal });
+        window.clearTimeout(timer);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const route = data?.routes?.[0];
+        const coords = route?.geometry?.coordinates;
+        if (!Array.isArray(coords) || coords.length < 2) continue;
+        return {
+          distanceKm: Number(route.distance) / 1000,
+          durationSec: Number(route.duration),
+          latLngs: coords.map(([lng, lat]) => [lat, lng]),
+          legs: Array.isArray(route.legs) ? route.legs : [],
+          usedCarFallbackForWalk: profile === "walk" && i === 1,
+        };
+      } catch {
+        window.clearTimeout(timer);
+      }
+    }
+    return null;
+  }
+
+  async function findNearestTransitStop(lat, lng) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 3800);
+    try {
+      const query = `[out:json][timeout:4];(node["highway"="bus_stop"](around:650,${lat},${lng});node["public_transport"~"platform|stop_position|station"](around:650,${lat},${lng});node["railway"~"station|halt"](around:850,${lat},${lng}););out body 6;`;
+      const res = await fetch("https://overpass-api.de/api/interpreter", {
+        method: "POST",
+        body: `data=${encodeURIComponent(query)}`,
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        signal: controller.signal,
+      });
+      window.clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const els = Array.isArray(data?.elements) ? data.elements : [];
+      if (!els.length) return null;
+      let best = null;
+      let bestDist = Infinity;
+      for (const el of els) {
+        if (!Number.isFinite(el.lat) || !Number.isFinite(el.lon)) continue;
+        const d = haversineKm(lat, lng, el.lat, el.lon);
+        const name = el.tags?.name || el.tags?.ref || (el.tags?.railway ? "Train Station" : "Bus / Jeepney Stop");
+        if (d < bestDist) {
+          bestDist = d;
+          best = {
+            lat: el.lat,
+            lng: el.lon,
+            name,
+            distKm: d,
+            isRail: Boolean(el.tags?.railway),
+          };
+        }
+      }
+      return best;
+    } catch {
+      window.clearTimeout(timer);
+      return null;
+    }
+  }
+
+  function formatEtaMinutes(minutes) {
+    const mins = Math.max(1, Math.round(minutes));
+    if (mins < 60) return `${mins} min`;
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m === 0 ? `${h} hr` : `${h} hr ${m} min`;
+  }
+
+  function buildOsrmStepInstructions(legs) {
+    const items = [];
+    for (const leg of legs) {
+      const steps = Array.isArray(leg.steps) ? leg.steps : [];
+      for (const step of steps) {
+        const m = step.maneuver || {};
+        const road = step.name || step.ref || "unnamed road";
+        const distM = Math.round(Number(step.distance) || 0);
+        const distLabel = distM >= 1000 ? `${(distM / 1000).toFixed(2)} km` : `${distM} m`;
+        let action = "Continue";
+        if (m.type === "depart") action = `Start on ${road}`;
+        else if (m.type === "arrive") action = "Arrive at destination";
+        else if (m.type === "turn" || m.type === "end of road" || m.type === "fork") {
+          const mod = m.modifier ? `${m.modifier} ` : "";
+          action = `Turn ${mod}onto ${road}`;
+        } else if (m.type === "roundabout" || m.type === "rotary") {
+          action = `Take roundabout exit onto ${road}`;
+        } else if (m.type === "merge" || m.type === "on ramp" || m.type === "off ramp") {
+          action = `Take ${m.type} onto ${road}`;
+        } else {
+          action = `Continue on ${road}`;
+        }
+        items.push({ action, detail: distM > 0 ? distLabel : "" });
+      }
+    }
+    return items;
+  }
+
+  function estimatePhCommuteFares(distanceKm) {
+    const jeepTrad = 13 + Math.max(0, distanceKm - 4) * 1.8;
+    const jeepMod = 15 + Math.max(0, distanceKm - 4) * 2.2;
+    const busAircon = 15 + Math.max(0, distanceKm - 5) * 2.65;
+    return {
+      jeepMin: Math.round(jeepTrad),
+      jeepMax: Math.round(jeepMod),
+      busEst: Math.round(busAircon),
+    };
+  }
+
+  async function calculateDirections(vehicle = "raize") {
+    const state = directionsState[vehicle];
+    const ui = getDirectionsUi(vehicle);
+    if (!ui.panel) return;
+
+    // If user typed text without clicking a suggestion, geocode it automatically
+    if (!state.origin && ui.originInput?.value.trim()) {
+      const hits = await searchPlacesOpenSource(ui.originInput.value);
+      if (hits[0]) setDirectionPoint(vehicle, "origin", hits[0], false);
+    }
+    if (!state.destination && ui.destInput?.value.trim()) {
+      const hits = await searchPlacesOpenSource(ui.destInput.value);
+      if (hits[0]) setDirectionPoint(vehicle, "destination", hits[0], false);
+    }
+
+    if (!state.origin || !state.destination) {
+      if (ui.statusEl) ui.statusEl.textContent = "Please set both Point A and Point B first.";
+      showToast("Set both Point A and Point B");
+      return;
+    }
+
+    if (!trackerMaps[vehicle].map) initIdleMap(vehicle);
+    const map = trackerMaps[vehicle].map;
+    if (ui.statusEl) ui.statusEl.textContent = "Calculating open-source route...";
+    if (ui.goBtn) ui.goBtn.disabled = true;
+
+    const mode = state.mode;
+    const osrmProfile = mode === "walk" ? "walk" : "car";
+    const route = await fetchOsrmRoute(state.origin, state.destination, osrmProfile);
+
+    if (ui.goBtn) ui.goBtn.disabled = false;
+    if (!route) {
+      if (ui.statusEl) ui.statusEl.textContent = "Could not fetch route right now. Try again.";
+      showToast("Route service unavailable — please try again");
+      return;
+    }
+
+    clearDirectionRouteLines(vehicle);
+    const modeColors = {
+      car: { line: "#2563eb", casing: "#1e3a8a" },
+      motorcycle: { line: "#16a34a", casing: "#14532d" },
+      commute: { line: "#7c3aed", casing: "#4c1d95" },
+      walk: { line: "#0ea5e9", casing: "#0369a1" },
+    };
+    const palette = modeColors[mode] || modeColors.car;
+
+    state.layers.casing = window.L.polyline(route.latLngs, {
+      pane: "routePane",
+      color: palette.casing,
+      weight: mode === "walk" ? 6 : 8,
+      opacity: 0.72,
+      lineJoin: "round",
+      lineCap: "round",
+    }).addTo(map);
+
+    state.layers.line = window.L.polyline(route.latLngs, {
+      pane: "routePane",
+      color: palette.line,
+      weight: mode === "walk" ? 3.5 : 4.8,
+      opacity: 0.96,
+      dashArray: mode === "walk" ? "7 7" : null,
+      lineJoin: "round",
+      lineCap: "round",
+    }).addTo(map);
+
+    syncDirectionMarkers(vehicle);
+    const bounds = window.L.latLngBounds(route.latLngs);
+    map.fitBounds(bounds, { padding: [46, 46] });
+
+    const distKm = route.distanceKm;
+    let etaMin = route.durationSec / 60;
+    let metaText = "";
+    let stepItems = buildOsrmStepInstructions(route.legs);
+
+    if (mode === "car") {
+      // PH urban traffic buffer (~1.15x raw OSRM free-flow)
+      etaMin = Math.max(1, etaMin * 1.15);
+      const raizeEst = getRaizeReferenceCost(distKm);
+      metaText =
+        raizeEst && raizeEst.totalCost !== null
+          ? `Car route · Est. Raize cost: ${formatPeso(raizeEst.totalCost)} (Gas + Maint)`
+          : "Car route (OpenStreetMap OSRM)";
+    } else if (mode === "motorcycle") {
+      etaMin = Math.max(1, etaMin * 0.85);
+      const scEst = computeScooterTripEstimate(distKm);
+      metaText = scEst
+        ? `Motorcycle / E-Scooter · PrismZ1 (${scEst.modeLabel}): ~${scEst.battPctUsed.toFixed(1)}% batt (${formatPeso(scEst.cost)})`
+        : "Motorcycle / Scooter route";
+    } else if (mode === "walk") {
+      if (route.usedCarFallbackForWalk) {
+        etaMin = (distKm / 4.8) * 60;
+      }
+      const stepsEst = Math.round(distKm * 1310);
+      metaText = `Walk · ~${stepsEst.toLocaleString()} steps`;
+    } else if (mode === "commute") {
+      // Query nearby public transit stops (bus/jeepney/MRT/LRT) in parallel
+      const [boardStop, alightStop] = await Promise.all([
+        findNearestTransitStop(state.origin.lat, state.origin.lng),
+        findNearestTransitStop(state.destination.lat, state.destination.lng),
+      ]);
+      const fares = estimatePhCommuteFares(distKm);
+      const walkAccessKm = (boardStop?.distKm || 0.25) + (alightStop?.distKm || 0.25);
+      const rideKm = Math.max(0.3, distKm - walkAccessKm);
+      etaMin = (walkAccessKm / 4.5) * 60 + 6 + (rideKm / 15.5) * 60;
+
+      const majorRoads = [];
+      for (const leg of route.legs) {
+        for (const s of leg.steps || []) {
+          if (s.name && s.distance >= 350 && !majorRoads.includes(s.name)) {
+            majorRoads.push(s.name);
+          }
+        }
+      }
+      const corridorText = majorRoads.slice(0, 3).join(" → ") || "main transit road";
+      metaText = `Jeepney ~₱${fares.jeepMin}–₱${fares.jeepMax} · Bus ~₱${fares.busEst} · via ${corridorText}`;
+
+      const boardLabel = boardStop
+        ? `${boardStop.name} (~${Math.round(boardStop.distKm * 1000)} m walk)`
+        : "nearest main road jeepney / bus stop";
+      const alightLabel = alightStop
+        ? `${alightStop.name} (~${Math.round(alightStop.distKm * 1000)} m to destination)`
+        : "stop nearest to destination";
+
+      stepItems = [
+        { action: `Walk to ${boardLabel}`, detail: "Access leg" },
+        {
+          action: `Board Bus / Jeepney / UV along ${corridorText}`,
+          detail: `~${rideKm.toFixed(1)} km · Jeep ₱${fares.jeepMin}–₱${fares.jeepMax} / Bus ₱${fares.busEst}`,
+        },
+        { action: `Alight at ${alightLabel}`, detail: "Egress leg" },
+        { action: "Tip: Tap Sakay.ph for exact PH jeepney/bus route numbers & transfers", detail: "" },
+      ];
+
+      // Draw dashed access/egress lines to nearest transit stops if found
+      if (boardStop) {
+        const w1 = window.L.polyline(
+          [
+            [state.origin.lat, state.origin.lng],
+            [boardStop.lat, boardStop.lng],
+          ],
+          { pane: "routePane", color: "#0ea5e9", weight: 3, dashArray: "5 6", opacity: 0.9 }
+        ).addTo(map);
+        state.layers.extraLines.push(w1);
+      }
+      if (alightStop) {
+        const w2 = window.L.polyline(
+          [
+            [alightStop.lat, alightStop.lng],
+            [state.destination.lat, state.destination.lng],
+          ],
+          { pane: "routePane", color: "#0ea5e9", weight: 3, dashArray: "5 6", opacity: 0.9 }
+        ).addTo(map);
+        state.layers.extraLines.push(w2);
+      }
+    }
+
+    state.route = { distanceKm: distKm, etaMin, mode, stepItems };
+
+    if (ui.summaryEl) {
+      ui.summaryEl.textContent = `${distKm.toFixed(2)} km · ${formatEtaMinutes(etaMin)}`;
+    }
+    if (ui.metaEl) ui.metaEl.textContent = metaText;
+    if (ui.resultCard) ui.resultCard.hidden = false;
+    if (ui.statusEl) ui.statusEl.textContent = "Drag A or B pins on the map to adjust route";
+
+    if (ui.stepsList) {
+      ui.stepsList.replaceChildren();
+      for (const st of stepItems) {
+        const li = document.createElement("li");
+        const strong = document.createElement("strong");
+        strong.textContent = st.action;
+        li.append(strong);
+        if (st.detail) {
+          li.append(document.createTextNode(` — ${st.detail}`));
+        }
+        ui.stepsList.append(li);
+      }
+      ui.stepsList.hidden = mode !== "commute";
+    }
+
+    if (ui.sakayLink) {
+      if (mode === "commute") {
+        ui.sakayLink.href = `https://sakay.ph/app/trip?from=${state.origin.lat.toFixed(
+          6
+        )},${state.origin.lng.toFixed(6)}&to=${state.destination.lat.toFixed(
+          6
+        )},${state.destination.lng.toFixed(6)}`;
+        ui.sakayLink.hidden = false;
+      } else {
+        ui.sakayLink.hidden = true;
+      }
+    }
+
+    if (ui.wazeLink) {
+      if (mode === "car" || mode === "motorcycle") {
+        ui.wazeLink.href = `https://waze.com/ul?ll=${state.destination.lat.toFixed(
+          6
+        )},${state.destination.lng.toFixed(6)}&navigate=yes`;
+        ui.wazeLink.hidden = false;
+      } else {
+        ui.wazeLink.hidden = true;
+      }
+    }
+  }
+
+  function bindDirectionsAutocomplete(vehicle, field, inputEl, suggestionsEl) {
+    if (!inputEl || !suggestionsEl) return;
+    let debounceId = null;
+
+    inputEl.addEventListener("input", () => {
+      const state = directionsState[vehicle];
+      if (field === "origin") state.origin = null;
+      else state.destination = null;
+
+      if (debounceId) window.clearTimeout(debounceId);
+      const val = inputEl.value.trim();
+      if (val.length < 2) {
+        suggestionsEl.hidden = true;
+        suggestionsEl.replaceChildren();
+        return;
+      }
+      debounceId = window.setTimeout(async () => {
+        const results = await searchPlacesOpenSource(val);
+        suggestionsEl.replaceChildren();
+        if (!results.length) {
+          suggestionsEl.hidden = true;
+          return;
+        }
+        for (const item of results) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "dir-suggestion-item";
+          const mainSpan = document.createElement("span");
+          mainSpan.textContent = item.main;
+          btn.append(mainSpan);
+          if (item.sub) {
+            const subSpan = document.createElement("span");
+            subSpan.className = "dir-suggestion-sub";
+            subSpan.textContent = item.sub;
+            btn.append(subSpan);
+          }
+          btn.addEventListener("click", () => {
+            setDirectionPoint(vehicle, field, item, true);
+            if (directionsState[vehicle].origin && directionsState[vehicle].destination) {
+              calculateDirections(vehicle);
+            }
+          });
+          suggestionsEl.append(btn);
+        }
+        suggestionsEl.hidden = false;
+      }, 320);
+    });
+
+    inputEl.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        suggestionsEl.hidden = true;
+        calculateDirections(vehicle);
+      }
+    });
+  }
+
+  function initDirectionsUi() {
+    ["raize", "scooter"].forEach((vehicle) => {
+      const ui = getDirectionsUi(vehicle);
+      if (!ui.panel) return;
+
+      if (ui.toggleBtn) ui.toggleBtn.addEventListener("click", () => toggleDirectionsPanel(vehicle));
+      if (ui.toggleFab) ui.toggleFab.addEventListener("click", () => toggleDirectionsPanel(vehicle));
+      if (ui.closeBtn) ui.closeBtn.addEventListener("click", () => toggleDirectionsPanel(vehicle, false));
+
+      ui.modeBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mode = btn.dataset.dirMode;
+          directionsState[vehicle].mode = mode;
+          ui.modeBtns.forEach((b) => b.classList.toggle("active", b === btn));
+          if (directionsState[vehicle].origin && directionsState[vehicle].destination) {
+            calculateDirections(vehicle);
+          }
+        });
+      });
+
+      bindDirectionsAutocomplete(vehicle, "origin", ui.originInput, ui.originSuggestions);
+      bindDirectionsAutocomplete(vehicle, "destination", ui.destInput, ui.destSuggestions);
+
+      if (ui.myLocBtn) {
+        ui.myLocBtn.addEventListener("click", () => {
+          if (lastKnownLocation) {
+            setDirectionPoint(vehicle, "origin", {
+              lat: lastKnownLocation.lat,
+              lng: lastKnownLocation.lng,
+              label: "My Current Location",
+            });
+            if (directionsState[vehicle].destination) calculateDirections(vehicle);
+            return;
+          }
+          if (!navigator.geolocation) {
+            showToast("Geolocation is not supported on this device");
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              applyIdleLocationUpdate(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+              setDirectionPoint(vehicle, "origin", {
+                lat: pos.coords.latitude,
+                lng: pos.coords.longitude,
+                label: "My Current Location",
+              });
+              if (directionsState[vehicle].destination) calculateDirections(vehicle);
+            },
+            () => showToast("Allow location access to use My Location"),
+            { enableHighAccuracy: true, timeout: 8000 }
+          );
+        });
+      }
+
+      if (ui.pickABtn) {
+        ui.pickABtn.addEventListener("click", () => setDirectionsPickMode(vehicle, "origin"));
+      }
+      if (ui.pickBBtn) {
+        ui.pickBBtn.addEventListener("click", () => setDirectionsPickMode(vehicle, "destination"));
+      }
+
+      if (ui.swapBtn) {
+        ui.swapBtn.addEventListener("click", () => {
+          const st = directionsState[vehicle];
+          const prevA = st.origin;
+          const prevB = st.destination;
+          setDirectionPoint(vehicle, "origin", prevB, false);
+          setDirectionPoint(vehicle, "destination", prevA, false);
+          if (st.origin && st.destination) calculateDirections(vehicle);
+        });
+      }
+
+      if (ui.goBtn) {
+        ui.goBtn.addEventListener("click", () => calculateDirections(vehicle));
+      }
+
+      if (ui.clearBtn) {
+        ui.clearBtn.addEventListener("click", () => clearDirections(vehicle));
+      }
+
+      if (ui.stepsBtn && ui.stepsList) {
+        ui.stepsBtn.addEventListener("click", () => {
+          ui.stepsList.hidden = !ui.stepsList.hidden;
+        });
+      }
+
+      if (ui.useDistBtn) {
+        ui.useDistBtn.addEventListener("click", () => {
+          const r = directionsState[vehicle].route;
+          if (!r || !(r.distanceKm > 0)) return;
+          const distStr = r.distanceKm.toFixed(2);
+          if (vehicle === "scooter") {
+            if (!scooterRideDistanceInput.readOnly) {
+              scooterRideDistanceInput.value = distStr;
+              updateScooterRidePreview();
+            }
+            compareDistanceInput.value = distStr;
+            updateScooterTripSimulator();
+            showToast(`Applied ${distStr} km to PrismZ1 estimator`);
+          } else {
+            distanceInput.value = distStr;
+            updatePreview();
+            showToast(`Applied ${distStr} km to Log a Drive`);
+          }
+        });
+      }
+    });
+
+    document.addEventListener("click", (event) => {
+      ["raize", "scooter"].forEach((vehicle) => {
+        const ui = getDirectionsUi(vehicle);
+        if (ui.originSuggestions && !ui.originSuggestions.contains(event.target) && event.target !== ui.originInput) {
+          ui.originSuggestions.hidden = true;
+        }
+        if (ui.destSuggestions && !ui.destSuggestions.contains(event.target) && event.target !== ui.destInput) {
+          ui.destSuggestions.hidden = true;
+        }
+      });
+    });
+  }
+
   // Initialize
   applyMapTheme(mapTheme);
   syncTrafficUi();
@@ -4246,6 +5274,9 @@
   renderScooterRidesAll();
   updatePreview();
   renderAll();
+  initIdleMap("raize");
+  startIdleLocationWatch();
+  initDirectionsUi();
   restoreActiveTrackingIfAny();
   initCloudSync();
 })();

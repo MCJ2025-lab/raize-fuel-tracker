@@ -2094,3 +2094,396 @@ button:disabled {
     height: 270px;
   }
 }
+
+/* --- Point A to Point B Directions Planner --- */
+.directions-panel {
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.directions-panel[hidden] {
+  display: none;
+}
+
+.dir-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dir-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dir-mode-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.dir-mode-btn:hover {
+  color: var(--text);
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+.dir-mode-btn.active {
+  background: rgba(37, 99, 235, 0.22);
+  color: #93c5fd;
+  border-color: rgba(59, 130, 246, 0.6);
+}
+
+.scooter-dir .dir-mode-btn.active {
+  background: rgba(22, 163, 74, 0.22);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.6);
+}
+
+.dir-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dir-input-wrap {
+  position: relative;
+}
+
+.dir-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dir-point-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.dir-point-badge.point-a {
+  background: #16a34a;
+}
+
+.dir-point-badge.point-b {
+  background: #ef4444;
+}
+
+.dir-input-row input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg, #0d1117);
+  color: var(--text);
+  font-size: 0.84rem;
+}
+
+.dir-mini-btn {
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dir-mini-btn:hover {
+  background: rgba(148, 163, 184, 0.22);
+}
+
+.dir-mini-btn.picking {
+  background: rgba(59, 130, 246, 0.25);
+  border-color: #60a5fa;
+  color: #bfdbfe;
+}
+
+.dir-suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 30px;
+  right: 0;
+  z-index: 650;
+  background: var(--card, #141923);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.dir-suggestion-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 11px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.8rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dir-suggestion-item:last-child {
+  border-bottom: none;
+}
+
+.dir-suggestion-item:hover {
+  background: rgba(59, 130, 246, 0.14);
+}
+
+.dir-suggestion-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.dir-action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dir-status-hint {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.dir-result-card {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(37, 99, 235, 0.1);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scooter-dir .dir-result-card {
+  background: rgba(22, 163, 74, 0.1);
+  border-color: rgba(34, 197, 94, 0.28);
+}
+
+.dir-result-card[hidden] {
+  display: none;
+}
+
+.dir-result-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dir-result-main {
+  display: block;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.dir-result-sub {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.dir-result-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dir-ext-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.dir-steps-list {
+  margin: 0;
+  padding: 8px 0 0 18px;
+  border-top: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.dir-steps-list[hidden] {
+  display: none;
+}
+
+.dir-steps-list li strong {
+  color: var(--text);
+}
+
+/* Map Pick Banner & Floating Traffic Legend */
+.gmap-pick-banner {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 540;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 650;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.gmap-traffic-legend {
+  position: absolute;
+  bottom: 58px;
+  left: 12px;
+  z-index: 520;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1f2937;
+  font-size: 0.7rem;
+  font-weight: 650;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.14);
+  pointer-events: none;
+}
+
+.gmap-traffic-legend[hidden] {
+  display: none;
+}
+
+.gmap-shell[data-map-theme="dark"] .gmap-traffic-legend {
+  background: rgba(23, 28, 38, 0.9);
+  color: #e2e8f0;
+  border-color: var(--border);
+}
+
+.gmap-shell.fullscreen .gmap-traffic-legend {
+  bottom: 190px;
+}
+
+.tl-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.tl-dot.clear {
+  background: #22c55e;
+}
+
+.tl-dot.moderate {
+  background: #f59e0b;
+}
+
+.tl-dot.heavy {
+  background: #ef4444;
+}
+
+/* Custom Leaflet A/B Pin Markers */
+.dir-map-pin {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.dir-map-pin.pin-a {
+  background: #16a34a;
+}
+
+.dir-map-pin.pin-b {
+  background: #ef4444;
+}
+
+/* PrismZ1 App GPS Distance Source Badge & Lock Hint */
+.dist-source-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(22, 163, 74, 0.2);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  vertical-align: middle;
+}
+
+.field-hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.field-hint[hidden] {
+  display: none;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-left: 4px;
+  color: #60a5fa;
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+#scooter-ride-distance[readonly] {
+  opacity: 0.88;
+  cursor: not-allowed;
+}

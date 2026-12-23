@@ -15,7 +15,7 @@
     href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
     crossorigin=""
   />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
 </head>
 <body>
   <div class="app-shell">
@@ -80,11 +80,69 @@
                 <p class="card-sub">Keep screen visible or split-screen for continuous GPS</p>
               </div>
               <div class="tracker-header-right">
+                <button type="button" id="map-directions-btn" class="btn-ghost btn-xs" title="Plan Point A to Point B directions">Directions</button>
                 <button type="button" id="map-traffic-setup-btn" class="btn-ghost btn-xs" title="Configure free TomTom live traffic">Traffic</button>
                 <button type="button" id="map-expand-btn" class="btn-ghost btn-xs" aria-label="Maximize map view">Expand</button>
                 <span id="tracker-status-pill" class="status-pill idle">Idle</span>
               </div>
             </div>
+
+          <!-- Point A to Point B Directions Planner (Raize Map) -->
+          <div id="raize-directions-panel" class="directions-panel" hidden>
+            <div class="dir-header">
+              <div class="dir-modes" role="group" aria-label="Travel mode">
+                <button type="button" class="dir-mode-btn active" data-dir-vehicle="raize" data-dir-mode="car">Car</button>
+                <button type="button" class="dir-mode-btn" data-dir-vehicle="raize" data-dir-mode="motorcycle">Motorcycle</button>
+                <button type="button" class="dir-mode-btn" data-dir-vehicle="raize" data-dir-mode="commute">Bus / Commute</button>
+                <button type="button" class="dir-mode-btn" data-dir-vehicle="raize" data-dir-mode="walk">Walk</button>
+              </div>
+              <button type="button" id="raize-dir-close-btn" class="btn-ghost btn-xs" aria-label="Close directions">Close</button>
+            </div>
+
+            <div class="dir-inputs">
+              <div class="dir-input-wrap">
+                <div class="dir-input-row">
+                  <span class="dir-point-badge point-a">A</span>
+                  <input type="text" id="raize-dir-origin" placeholder="Point A: Start or search place..." autocomplete="off" />
+                  <button type="button" id="raize-dir-my-loc-btn" class="dir-mini-btn" title="Use my current GPS location">My Loc</button>
+                  <button type="button" id="raize-dir-pick-a-btn" class="dir-mini-btn" title="Tap map to place Point A">Pin</button>
+                </div>
+                <div id="raize-dir-origin-suggestions" class="dir-suggestions" hidden></div>
+              </div>
+
+              <div class="dir-input-wrap">
+                <div class="dir-input-row">
+                  <span class="dir-point-badge point-b">B</span>
+                  <input type="text" id="raize-dir-dest" placeholder="Point B: Destination or search place..." autocomplete="off" />
+                  <button type="button" id="raize-dir-swap-btn" class="dir-mini-btn" title="Swap Point A and Point B">&#8645;</button>
+                  <button type="button" id="raize-dir-pick-b-btn" class="dir-mini-btn" title="Tap map to place Point B">Pin</button>
+                </div>
+                <div id="raize-dir-dest-suggestions" class="dir-suggestions" hidden></div>
+              </div>
+            </div>
+
+            <div class="dir-action-row">
+              <button type="button" id="raize-dir-go-btn" class="btn-primary btn-xs">Get Route</button>
+              <button type="button" id="raize-dir-clear-btn" class="btn-secondary btn-xs">Clear</button>
+              <span id="raize-dir-status" class="dir-status-hint">Search or tap Pin to pick A &amp; B on map</span>
+            </div>
+
+            <div id="raize-dir-result" class="dir-result-card" hidden>
+              <div class="dir-result-top">
+                <div>
+                  <strong id="raize-dir-summary" class="dir-result-main">-- km &middot; -- min</strong>
+                  <span id="raize-dir-meta" class="dir-result-sub"></span>
+                </div>
+                <div class="dir-result-actions">
+                  <button type="button" id="raize-dir-steps-btn" class="btn-ghost btn-xs">Steps</button>
+                  <button type="button" id="raize-dir-use-dist-btn" class="btn-ghost btn-xs">Use km</button>
+                  <a id="raize-dir-sakay-link" class="btn-ghost btn-xs dir-ext-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Sakay.ph</a>
+                  <a id="raize-dir-waze-link" class="btn-ghost btn-xs dir-ext-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Waze</a>
+                </div>
+              </div>
+              <ol id="raize-dir-steps-list" class="dir-steps-list" hidden></ol>
+            </div>
+          </div>
 
           <!-- Interactive Expandable Map Shell (GMap-inspired) -->
           <div id="live-map-shell" class="gmap-shell" data-map-theme="light">
@@ -103,6 +161,17 @@
 
             <!-- Floating Right-Side Action Buttons -->
             <div class="gmap-fab-stack">
+              <button
+                type="button"
+                id="map-directions-fab"
+                class="gmap-fab"
+                title="Point A to Point B Directions"
+                aria-label="Open directions planner"
+              >
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+                </svg>
+              </button>
               <button
                 type="button"
                 id="map-traffic-fab"
@@ -161,10 +230,17 @@
               </div>
             </div>
 
+            <div id="raize-pick-banner" class="gmap-pick-banner" hidden></div>
+            <div id="raize-traffic-legend" class="gmap-traffic-legend" hidden>
+              <span class="tl-dot clear"></span>Clear
+              <span class="tl-dot moderate"></span>Mod
+              <span class="tl-dot heavy"></span>Heavy
+            </div>
+
             <div id="live-map" class="leaflet-box" aria-label="Live route map"></div>
 
             <div id="live-map-placeholder" class="map-placeholder">
-              Tap <strong>Start Tracking</strong> to follow your drive on the map.
+              Loading map &amp; locating you...
             </div>
 
             <!-- Fullscreen Bottom Sheet Controls (visible when maximized) -->
@@ -542,9 +618,67 @@
                   <p class="card-sub">Keep screen visible or split-screen for continuous GPS</p>
                 </div>
                 <div class="tracker-header-right">
+                  <button type="button" id="scooter-map-directions-btn" class="btn-ghost btn-xs" title="Plan Point A to Point B directions">Directions</button>
                   <button type="button" id="scooter-map-traffic-setup-btn" class="btn-ghost btn-xs" title="Configure free TomTom live traffic">Traffic</button>
                   <button type="button" id="scooter-map-expand-btn" class="btn-ghost btn-xs" aria-label="Maximize scooter map view">Expand</button>
                   <span id="scooter-tracker-status-pill" class="status-pill idle">Idle</span>
+                </div>
+              </div>
+
+              <!-- Point A to Point B Directions Planner (Scooter Map) -->
+              <div id="scooter-directions-panel" class="directions-panel scooter-dir" hidden>
+                <div class="dir-header">
+                  <div class="dir-modes" role="group" aria-label="Travel mode">
+                    <button type="button" class="dir-mode-btn" data-dir-vehicle="scooter" data-dir-mode="car">Car</button>
+                    <button type="button" class="dir-mode-btn active" data-dir-vehicle="scooter" data-dir-mode="motorcycle">Motorcycle</button>
+                    <button type="button" class="dir-mode-btn" data-dir-vehicle="scooter" data-dir-mode="commute">Bus / Commute</button>
+                    <button type="button" class="dir-mode-btn" data-dir-vehicle="scooter" data-dir-mode="walk">Walk</button>
+                  </div>
+                  <button type="button" id="scooter-dir-close-btn" class="btn-ghost btn-xs" aria-label="Close directions">Close</button>
+                </div>
+
+                <div class="dir-inputs">
+                  <div class="dir-input-wrap">
+                    <div class="dir-input-row">
+                      <span class="dir-point-badge point-a">A</span>
+                      <input type="text" id="scooter-dir-origin" placeholder="Point A: Start or search place..." autocomplete="off" />
+                      <button type="button" id="scooter-dir-my-loc-btn" class="dir-mini-btn" title="Use my current GPS location">My Loc</button>
+                      <button type="button" id="scooter-dir-pick-a-btn" class="dir-mini-btn" title="Tap map to place Point A">Pin</button>
+                    </div>
+                    <div id="scooter-dir-origin-suggestions" class="dir-suggestions" hidden></div>
+                  </div>
+
+                  <div class="dir-input-wrap">
+                    <div class="dir-input-row">
+                      <span class="dir-point-badge point-b">B</span>
+                      <input type="text" id="scooter-dir-dest" placeholder="Point B: Destination or search place..." autocomplete="off" />
+                      <button type="button" id="scooter-dir-swap-btn" class="dir-mini-btn" title="Swap Point A and Point B">&#8645;</button>
+                      <button type="button" id="scooter-dir-pick-b-btn" class="dir-mini-btn" title="Tap map to place Point B">Pin</button>
+                    </div>
+                    <div id="scooter-dir-dest-suggestions" class="dir-suggestions" hidden></div>
+                  </div>
+                </div>
+
+                <div class="dir-action-row">
+                  <button type="button" id="scooter-dir-go-btn" class="btn-scooter-primary btn-xs">Get Route</button>
+                  <button type="button" id="scooter-dir-clear-btn" class="btn-secondary btn-xs">Clear</button>
+                  <span id="scooter-dir-status" class="dir-status-hint">Search or tap Pin to pick A &amp; B on map</span>
+                </div>
+
+                <div id="scooter-dir-result" class="dir-result-card" hidden>
+                  <div class="dir-result-top">
+                    <div>
+                      <strong id="scooter-dir-summary" class="dir-result-main">-- km &middot; -- min</strong>
+                      <span id="scooter-dir-meta" class="dir-result-sub"></span>
+                    </div>
+                    <div class="dir-result-actions">
+                      <button type="button" id="scooter-dir-steps-btn" class="btn-ghost btn-xs">Steps</button>
+                      <button type="button" id="scooter-dir-use-dist-btn" class="btn-ghost btn-xs">Use km</button>
+                      <a id="scooter-dir-sakay-link" class="btn-ghost btn-xs dir-ext-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Sakay.ph</a>
+                      <a id="scooter-dir-waze-link" class="btn-ghost btn-xs dir-ext-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Waze</a>
+                    </div>
+                  </div>
+                  <ol id="scooter-dir-steps-list" class="dir-steps-list" hidden></ol>
                 </div>
               </div>
 
@@ -565,6 +699,17 @@
 
                 <!-- Floating Right-Side Action Buttons -->
                 <div class="gmap-fab-stack">
+                  <button
+                    type="button"
+                    id="scooter-map-directions-fab"
+                    class="gmap-fab"
+                    title="Point A to Point B Directions"
+                    aria-label="Open directions planner"
+                  >
+                    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+                    </svg>
+                  </button>
                   <button
                     type="button"
                     id="scooter-map-traffic-fab"
@@ -623,10 +768,17 @@
                   </div>
                 </div>
 
+                <div id="scooter-pick-banner" class="gmap-pick-banner" hidden></div>
+                <div id="scooter-traffic-legend" class="gmap-traffic-legend" hidden>
+                  <span class="tl-dot clear"></span>Clear
+                  <span class="tl-dot moderate"></span>Mod
+                  <span class="tl-dot heavy"></span>Heavy
+                </div>
+
                 <div id="scooter-live-map" class="leaflet-box" aria-label="Live scooter route map"></div>
 
                 <div id="scooter-live-map-placeholder" class="map-placeholder">
-                  Tap <strong>Start Tracking</strong> to follow your PrismZ1 ride on the map.
+                  Loading map &amp; locating you...
                 </div>
 
                 <!-- Fullscreen Bottom Sheet Controls (visible when maximized) -->
@@ -726,7 +878,9 @@
 
                 <div class="form-row two-col">
                   <div class="field">
-                    <label for="scooter-ride-distance">Distance Rode</label>
+                    <label for="scooter-ride-distance">
+                      Distance Rode <span id="scooter-dist-source-badge" class="dist-source-badge" hidden>App GPS</span>
+                    </label>
                     <div class="input-unit">
                       <input
                         type="number"
@@ -740,6 +894,10 @@
                       />
                       <span class="unit">km</span>
                     </div>
+                    <span id="scooter-dist-lock-hint" class="field-hint" hidden>
+                      Using App GPS distance (ignores scooter dashboard).
+                      <button type="button" id="scooter-dist-unlock-btn" class="link-btn">Override</button>
+                    </span>
                   </div>
 
                   <div class="field">
@@ -1263,6 +1421,6 @@
     src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"
     crossorigin=""
   ></script>
-  <script src="app.js?v=13"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>
