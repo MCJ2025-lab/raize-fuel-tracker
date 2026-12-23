@@ -1015,7 +1015,7 @@
       pane.style.pointerEvents = "none";
     }
 
-    const style = mapTheme === "dark" ? "relative0-dark" : "relative0";
+    const style = "relative";
     const layer = window.L.tileLayer(
       `https://api.tomtom.com/traffic/map/4/tile/flow/${style}/{z}/{x}/{y}.png?thickness=10&key=${encodeURIComponent(
         tomtomApiKey
