@@ -1098,13 +1098,14 @@
     });
     window.L.control.zoom({ position: "bottomright" }).addTo(map);
 
-    // Custom panes so TomTom traffic (415) sits ABOVE MapLibre GL (overlayPane 400)
-    // and route polylines (440) sit crisp above traffic.
+    // Custom panes so TomTom traffic (420) sits ABOVE MapLibre GL (overlayPane 400)
+    // and route polylines (460) sit crisp above traffic.
     const trafficPane = map.createPane("trafficPane");
-    trafficPane.style.zIndex = "415";
+    trafficPane.style.zIndex = "420";
     trafficPane.style.pointerEvents = "none";
     const routePane = map.createPane("routePane");
-    routePane.style.zIndex = "440";
+    routePane.style.zIndex = "460";
+    map._routeRenderer = window.L.svg({ pane: "routePane" });
 
     // Prefer crisp OpenFreeMap vector tiles (Bright for Day, Dark for Night) via MapLibre GL
     if (typeof window.L.maplibreGL === "function" && typeof window.maplibregl !== "undefined") {
@@ -1220,16 +1221,18 @@
     if (!mapState.map || typeof window.L === "undefined") return;
 
     const radiusM = Math.min(120, Math.max(18, Number.isFinite(accuracy) ? accuracy : 25));
+    const renderer = mapState.map._routeRenderer || undefined;
 
     if (!mapState.accuracyCircle) {
       mapState.accuracyCircle = window.L.circle([lat, lng], {
         pane: "routePane",
+        renderer,
         radius: radiusM,
         color: ui.routeColor,
-        weight: 1,
-        opacity: 0.35,
+        weight: 1.5,
+        opacity: 0.4,
         fillColor: ui.haloFill,
-        fillOpacity: 0.14,
+        fillOpacity: 0.16,
         interactive: false,
       }).addTo(mapState.map);
     } else {
@@ -1237,29 +1240,23 @@
       mapState.accuracyCircle.setRadius(radiusM);
     }
 
-    if (!mapState.haloMarker) {
-      mapState.haloMarker = window.L.circleMarker([lat, lng], {
-        pane: "routePane",
-        radius: 15,
-        color: ui.routeColor,
-        weight: 1,
-        opacity: 0.38,
-        fillColor: ui.haloFill,
-        fillOpacity: 0.24,
-        interactive: false,
-      }).addTo(mapState.map);
-    } else {
-      mapState.haloMarker.setLatLng([lat, lng]);
+    // Remove legacy SVG halo if present (now rendered via HTML pulsing marker in markerPane z-index 600)
+    if (mapState.haloMarker) {
+      mapState.haloMarker.remove();
+      mapState.haloMarker = null;
     }
 
     if (!mapState.currentMarker) {
-      mapState.currentMarker = window.L.circleMarker([lat, lng], {
-        pane: "routePane",
-        radius: 8,
-        color: "#ffffff",
-        weight: 3,
-        fillColor: ui.routeColor,
-        fillOpacity: 1,
+      const haloRgba = vehicle === "scooter" ? "rgba(34, 197, 94, 0.30)" : "rgba(26, 115, 232, 0.30)";
+      const locIcon = window.L.divIcon({
+        className: "",
+        html: `<div class="gps-loc-wrap" style="--loc-color:${ui.routeColor};--loc-halo:${haloRgba};"><span class="gps-loc-pulse"></span><span class="gps-loc-core"></span></div>`,
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
+      });
+      mapState.currentMarker = window.L.marker([lat, lng], {
+        icon: locIcon,
+        zIndexOffset: 1000,
       })
         .bindPopup("Your current location")
         .addTo(mapState.map);
@@ -1283,6 +1280,7 @@
       mapState.map = createLeafletMap(ui.mapContainerId, vehicle);
       mapState.polylineCasing = window.L.polyline([], {
         pane: "routePane",
+        renderer: mapState.map._routeRenderer,
         color: ui.casingColor,
         weight: 8,
         opacity: 0.75,
@@ -1291,6 +1289,7 @@
       }).addTo(mapState.map);
       mapState.polyline = window.L.polyline([], {
         pane: "routePane",
+        renderer: mapState.map._routeRenderer,
         color: ui.routeColor,
         weight: 4.5,
         opacity: 0.98,
