@@ -4,7 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="theme-color" content="#0f1218" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Raize Tracker" />
   <title>Toyota Raize — Fuel, Maintenance &amp; Route Tracker</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=17" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=17" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=17" />
+  <link rel="manifest" href="manifest.webmanifest?v=17" />
   <link
     rel="stylesheet"
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -15,13 +23,21 @@
     href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
     crossorigin=""
   />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=17" />
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-badge" aria-hidden="true">RZ</div>
+        <div class="brand-badge">
+          <img
+            src="icons/icon-192.png?v=17"
+            alt="Toyota Raize Tracker icon"
+            class="brand-icon-img"
+            width="46"
+            height="46"
+          />
+        </div>
         <div>
           <h1>Toyota Raize Tracker</h1>
           <p class="subtitle">Live route map, speed, gas &amp; PH maintenance</p>
@@ -1421,6 +1437,6 @@
     src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"
     crossorigin=""
   ></script>
-  <script src="app.js?v=16"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>
