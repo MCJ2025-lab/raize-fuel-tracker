@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Raize &amp; PrismZ1</string>
+    <string name="title_activity_main">Raize &amp; PrismZ1</string>
+    <string name="package_name">com.raize.tracker</string>
+    <string name="custom_url_scheme">com.raize.tracker</string>
+</resources>

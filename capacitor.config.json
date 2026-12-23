@@ -1,0 +1,12 @@
+{
+  "appId": "com.raize.tracker",
+  "appName": "Raize & PrismZ1",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0d1117"
+  }
+}

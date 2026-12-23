@@ -1506,8 +1506,86 @@
     }
   }
 
+  function getNativeBackgroundGpsPlugin() {
+    if (
+      window.Capacitor &&
+      typeof window.Capacitor.isNativePlatform === "function" &&
+      window.Capacitor.isNativePlatform() &&
+      window.Capacitor.Plugins &&
+      window.Capacitor.Plugins.BackgroundGps
+    ) {
+      return window.Capacitor.Plugins.BackgroundGps;
+    }
+    return null;
+  }
+
+  async function stopNativeBackgroundGps(state) {
+    if (!state) return;
+    if (state.nativeListener && typeof state.nativeListener.remove === "function") {
+      try {
+        await state.nativeListener.remove();
+      } catch {
+        // Ignore listener removal errors
+      }
+      state.nativeListener = null;
+    }
+    const bgGps = getNativeBackgroundGpsPlugin();
+    if (bgGps && state.usingNativeBgGps) {
+      try {
+        await bgGps.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      state.usingNativeBgGps = false;
+    }
+  }
+
   function beginWatchPosition() {
-    if (!trackingState || !navigator.geolocation) return;
+    if (!trackingState) return;
+    const bgGps = getNativeBackgroundGpsPlugin();
+    if (bgGps) {
+      const currentSession = trackingState;
+      const isScooter = currentSession.vehicle === "scooter";
+      const title = isScooter ? "PrismZ1 Ride Tracking Active" : "Toyota Raize GPS Tracking Active";
+      const text = "Tracking route in background (screen off supported)";
+      stopNativeBackgroundGps(currentSession)
+        .then(() =>
+          bgGps.addListener("location", (loc) => {
+            if (!trackingState || trackingState !== currentSession) return;
+            handlePosition({
+              coords: {
+                latitude: loc.latitude,
+                longitude: loc.longitude,
+                accuracy: typeof loc.accuracy === "number" ? loc.accuracy : 25,
+                speed: typeof loc.speed === "number" ? loc.speed : null,
+              },
+              timestamp: loc.timestamp || Date.now(),
+            });
+          })
+        )
+        .then((handle) => {
+          if (!trackingState || trackingState !== currentSession) {
+            if (handle && typeof handle.remove === "function") handle.remove();
+            return null;
+          }
+          currentSession.nativeListener = handle;
+          currentSession.usingNativeBgGps = true;
+          return bgGps.start({ title, text });
+        })
+        .catch(() => {
+          // Fallback to WebView geolocation if native start fails
+          if (!trackingState || trackingState !== currentSession || !navigator.geolocation) return;
+          currentSession.usingNativeBgGps = false;
+          currentSession.watchId = navigator.geolocation.watchPosition(
+            handlePosition,
+            handleGeoError,
+            { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
+          );
+        });
+      return;
+    }
+
+    if (!navigator.geolocation) return;
     if (trackingState.watchId !== null) {
       navigator.geolocation.clearWatch(trackingState.watchId);
     }
@@ -1903,6 +1981,7 @@
     if (finished.watchId !== null) {
       navigator.geolocation.clearWatch(finished.watchId);
     }
+    await stopNativeBackgroundGps(finished);
     if (finished.timerId !== null) {
       window.clearInterval(finished.timerId);
     }
