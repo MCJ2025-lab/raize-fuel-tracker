@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -37,11 +38,44 @@ public class BackgroundGpsService extends Service {
     private static volatile LocationCallback locationCallback = null;
     private static volatile boolean running = false;
 
+    private static final long GPS_MIN_TIME_MS = 1000L;
+    private static final float GPS_MIN_DISTANCE_M = 0f;
+    private static final float MAX_NATIVE_ACCURACY_M = 35f;
+    private static final long MAX_FIX_AGE_NS = 10_000_000_000L; // 10 seconds
+
     private LocationManager locationManager;
     private PowerManager.WakeLock wakeLock;
+    private long lastAcceptedElapsedNanos = 0L;
+
+    private boolean isAcceptableGpsFix(@Nullable Location location) {
+        if (location == null) return false;
+        // Only accept pure GNSS/GPS fixes — never mix cell/Wi-Fi NETWORK_PROVIDER into route tracking
+        if (!LocationManager.GPS_PROVIDER.equals(location.getProvider())) return false;
+
+        double lat = location.getLatitude();
+        double lng = location.getLongitude();
+        if (Double.isNaN(lat) || Double.isNaN(lng) || (lat == 0.0 && lng == 0.0)) return false;
+
+        if (!location.hasAccuracy() || location.getAccuracy() <= 0f || location.getAccuracy() > MAX_NATIVE_ACCURACY_M) {
+            return false;
+        }
+
+        long fixNanos = location.getElapsedRealtimeNanos();
+        long nowNanos = SystemClock.elapsedRealtimeNanos();
+        if (fixNanos <= 0L || (nowNanos - fixNanos) > MAX_FIX_AGE_NS) {
+            return false;
+        }
+        if (fixNanos <= lastAcceptedElapsedNanos) {
+            return false;
+        }
+        lastAcceptedElapsedNanos = fixNanos;
+        return true;
+    }
+
     private final LocationListener locationListener = new LocationListener() {
         @Override
         public void onLocationChanged(@NonNull Location location) {
+            if (!isAcceptableGpsFix(location)) return;
             LocationCallback cb = locationCallback;
             if (cb != null) {
                 cb.onLocation(location);
@@ -163,34 +197,29 @@ public class BackgroundGpsService extends Service {
             locationManager.removeUpdates(locationListener);
         } catch (Exception ignored) {}
 
+        lastAcceptedElapsedNanos = 0L;
+
+        // Pure 1Hz GNSS updates (minTime=1000ms, minDistance=0m) for crisp Doppler speed & spike-free polylines
         try {
             if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                 locationManager.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
-                    1500L,
-                    3f,
+                    GPS_MIN_TIME_MS,
+                    GPS_MIN_DISTANCE_M,
                     locationListener,
                     Looper.getMainLooper()
                 );
             }
         } catch (Exception ignored) {}
 
-        try {
-            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                locationManager.requestLocationUpdates(
-                    LocationManager.NETWORK_PROVIDER,
-                    4000L,
-                    10f,
-                    locationListener,
-                    Looper.getMainLooper()
-                );
-            }
-        } catch (Exception ignored) {}
-
-        // Emit last known location immediately if fresh (< 30s)
+        // Emit last known GPS location immediately only if very fresh (< 10s) and accurate (<= 25m)
         try {
             Location lastGps = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
-            if (lastGps != null && (System.currentTimeMillis() - lastGps.getTime()) < 30000L) {
+            if (lastGps != null
+                && lastGps.hasAccuracy()
+                && lastGps.getAccuracy() > 0f
+                && lastGps.getAccuracy() <= 25f
+                && isAcceptableGpsFix(lastGps)) {
                 LocationCallback cb = locationCallback;
                 if (cb != null) cb.onLocation(lastGps);
             }

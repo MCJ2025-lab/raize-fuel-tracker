@@ -49,6 +49,18 @@ public class BackgroundGpsPlugin extends Plugin {
             } else {
                 data.put("speed", JSONObjectNull());
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && location.hasSpeedAccuracy()) {
+                data.put("speedAccuracy", location.getSpeedAccuracyMetersPerSecond());
+            } else {
+                data.put("speedAccuracy", JSONObjectNull());
+            }
+            if (location.hasBearing()) {
+                data.put("bearing", location.getBearing());
+            } else {
+                data.put("bearing", JSONObjectNull());
+            }
+            data.put("provider", location.getProvider() != null ? location.getProvider() : "gps");
+            data.put("elapsedMs", location.getElapsedRealtimeNanos() / 1_000_000L);
             data.put("timestamp", location.getTime() > 0 ? location.getTime() : System.currentTimeMillis());
             notifyListeners("location", data);
         });

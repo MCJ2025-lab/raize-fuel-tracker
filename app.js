@@ -32,8 +32,13 @@
     40: { label: "40 Odo", kmPerPct: 0.875 },
   };
   const SCOOTER_MODE_ORDER = ["1", "2", "3", "40"];
-  const MAX_ACCEPTABLE_ACCURACY_M = 60;
-  const MIN_STEP_KM = 0.008;
+  const MAX_ACCEPTABLE_ACCURACY_M = 25;
+  const MAX_INITIAL_ACCURACY_M = 30;
+  const MAX_RELAXED_ACCURACY_M = 35;
+  const MIN_STEP_KM = 0.006;
+  const SPEED_DEADBAND_KMH = 2.0;
+  const SPEED_EMA_ALPHA = 0.45;
+  const MAX_PLAUSIBLE_ACCEL_MPS2 = 8.5;
   const GAP_SNAP_MIN_KM = 0.2;
   const GAP_SNAP_MIN_MS = 12000;
   const STOP_RADIUS_KM = 0.035;
@@ -1557,7 +1562,11 @@
                 longitude: loc.longitude,
                 accuracy: typeof loc.accuracy === "number" ? loc.accuracy : 25,
                 speed: typeof loc.speed === "number" ? loc.speed : null,
+                speedAccuracy: typeof loc.speedAccuracy === "number" ? loc.speedAccuracy : null,
+                heading: typeof loc.bearing === "number" ? loc.bearing : null,
               },
+              provider: typeof loc.provider === "string" ? loc.provider : "gps",
+              elapsedMs: typeof loc.elapsedMs === "number" ? loc.elapsedMs : null,
               timestamp: loc.timestamp || Date.now(),
             });
           })
@@ -1624,11 +1633,17 @@
       startTime: formatTimeInput(now),
       distanceKm: 0,
       currentSpeedKmh: 0,
+      smoothedSpeedKmh: 0,
       maxSpeedKmh: 0,
       lastSpeedAt: now.getTime(),
       points: [],
       stops: [],
       dwellAnchor: null,
+      kalman: createGpsKalmanFilter(),
+      lastAcceptedFix: null,
+      lastElapsedMs: null,
+      consecutiveRejects: 0,
+      pendingReanchorFix: null,
       watchId: null,
       timerId: null,
       wakeLock: null,
@@ -1672,11 +1687,26 @@
       startTime: parsed.startTime,
       distanceKm: Number(parsed.distanceKm) || 0,
       currentSpeedKmh: 0,
+      smoothedSpeedKmh: 0,
       maxSpeedKmh: Number(parsed.maxSpeedKmh) || 0,
       lastSpeedAt: Date.now(),
       points: parsed.points,
       stops: Array.isArray(parsed.stops) ? parsed.stops : [],
       dwellAnchor: parsed.dwellAnchor || null,
+      kalman: createGpsKalmanFilter(),
+      lastAcceptedFix:
+        parsed.points.length > 0
+          ? {
+              lat: parsed.points[parsed.points.length - 1].lat,
+              lng: parsed.points[parsed.points.length - 1].lng,
+              ts: parsed.points[parsed.points.length - 1].ts || Date.now(),
+              speedMps: 0,
+              accuracy: 15,
+            }
+          : null,
+      lastElapsedMs: null,
+      consecutiveRejects: 0,
+      pendingReanchorFix: null,
       watchId: null,
       timerId: null,
       wakeLock: null,
@@ -1758,60 +1788,368 @@
     setTrackerNotice("App-switch gap snapped to road automatically.", false, vehicle);
   }
 
+  // Accuracy-weighted 2D Kalman filter (modeled after Android KalmanLatLong / KTW Speedometer)
+  function createGpsKalmanFilter() {
+    let lat = 0;
+    let lng = 0;
+    let variance = -1; // m^2; < 0 means uninitialized
+    let ts = 0;
+
+    return {
+      reset() {
+        variance = -1;
+        ts = 0;
+      },
+      process(measLat, measLng, accuracyM, timestampMs, speedMps = 0) {
+        const acc = Math.max(3, Number.isFinite(accuracyM) ? accuracyM : 15);
+        const nowTs = Number.isFinite(timestampMs) ? timestampMs : Date.now();
+
+        // Initialize or re-anchor after a long signal dropout (> 15s)
+        if (variance < 0 || nowTs - ts > 15000) {
+          lat = measLat;
+          lng = measLng;
+          variance = acc * acc;
+          ts = nowTs;
+          return { lat, lng, stdDevM: acc };
+        }
+
+        const dtSec = Math.max(0.1, (nowTs - ts) / 1000);
+        // Adaptive process noise Q: tight when stopped/slow to kill drift, responsive when driving
+        const qMps = Math.max(1.5, Math.min(18.0, Number.isFinite(speedMps) ? speedMps : 3.0));
+        variance += dtSec * qMps * qMps;
+        ts = nowTs;
+
+        const gain = variance / (variance + acc * acc);
+        lat += gain * (measLat - lat);
+        lng += gain * (measLng - lng);
+        variance = (1 - gain) * variance;
+
+        return { lat, lng, stdDevM: Math.sqrt(Math.max(1, variance)) };
+      },
+    };
+  }
+
+  function pointToSegmentMeters(pt, a, b) {
+    const refLatRad = ((a.lat + b.lat) * 0.5 * Math.PI) / 180;
+    const mPerDegLat = 111320;
+    const mPerDegLng = 111320 * Math.cos(refLatRad);
+
+    const bx = (b.lng - a.lng) * mPerDegLng;
+    const by = (b.lat - a.lat) * mPerDegLat;
+    const px = (pt.lng - a.lng) * mPerDegLng;
+    const py = (pt.lat - a.lat) * mPerDegLat;
+
+    const lenSq = bx * bx + by * by;
+    const t = lenSq > 0 ? Math.max(0, Math.min(1, (px * bx + py * by) / lenSq)) : 0;
+    const projX = t * bx;
+    const projY = t * by;
+    return Math.hypot(px - projX, py - projY);
+  }
+
+  function isBoomerangSpike(a, b, c) {
+    const dtAcMs = Math.max(0, (c.ts || 0) - (a.ts || 0));
+    if (dtAcMs > 12000) return false; // Preserve genuine slow U-turns
+
+    const refLatRad = (b.lat * Math.PI) / 180;
+    const mPerDegLat = 111320;
+    const mPerDegLng = 111320 * Math.cos(refLatRad);
+
+    const bax = (a.lng - b.lng) * mPerDegLng;
+    const bay = (a.lat - b.lat) * mPerDegLat;
+    const bcx = (c.lng - b.lng) * mPerDegLng;
+    const bcy = (c.lat - b.lat) * mPerDegLat;
+
+    const abM = Math.hypot(bax, bay);
+    const bcM = Math.hypot(bcx, bcy);
+    if (abM < 12 || bcM < 12) return false;
+
+    const acM = Math.hypot((c.lng - a.lng) * mPerDegLng, (c.lat - a.lat) * mPerDegLat);
+    const detourRatio = (abM + bcM) / Math.max(1, acM);
+    const cosAngle = (bax * bcx + bay * bcy) / (abM * bcM); // > 0.55 => interior angle < 56.6 deg
+    const perpM = pointToSegmentMeters(b, a, c);
+
+    return detourRatio > 1.65 && cosAngle > 0.55 && perpM >= 12;
+  }
+
+  function scrubTrailingSpike(state) {
+    if (!state || state.points.length < 3) return false;
+    let scrubbed = false;
+    while (state.points.length >= 3) {
+      const n = state.points.length;
+      const a = state.points[n - 3];
+      const b = state.points[n - 2];
+      const c = state.points[n - 1];
+      if (!isBoomerangSpike(a, b, c)) break;
+
+      const oldDistKm = haversineKm(a.lat, a.lng, b.lat, b.lng) + haversineKm(b.lat, b.lng, c.lat, c.lng);
+      const directDistKm = haversineKm(a.lat, a.lng, c.lat, c.lng);
+      state.points.splice(n - 2, 1);
+      state.distanceKm = Math.max(0, state.distanceKm - (oldDistKm - directDistKm));
+      scrubbed = true;
+    }
+    return scrubbed;
+  }
+
+  function scrubRouteSpikes(points) {
+    if (!Array.isArray(points) || points.length < 3) return points;
+    const cleaned = points.slice();
+    for (let pass = 0; pass < 3; pass += 1) {
+      let removedAny = false;
+      for (let i = 1; i < cleaned.length - 1; i += 1) {
+        if (isBoomerangSpike(cleaned[i - 1], cleaned[i], cleaned[i + 1])) {
+          cleaned.splice(i, 1);
+          i -= 1;
+          removedAny = true;
+        }
+      }
+      if (!removedAny) break;
+    }
+    return cleaned;
+  }
+
+  function rdpSimplifyPoints(points, epsilonM) {
+    if (points.length <= 2) return points;
+    const keep = new Uint8Array(points.length);
+    keep[0] = 1;
+    keep[points.length - 1] = 1;
+
+    const stack = [[0, points.length - 1]];
+    while (stack.length > 0) {
+      const [startIdx, endIdx] = stack.pop();
+      let maxDist = 0;
+      let splitIdx = -1;
+      const a = points[startIdx];
+      const b = points[endIdx];
+      for (let i = startIdx + 1; i < endIdx; i += 1) {
+        const d = pointToSegmentMeters(points[i], a, b);
+        if (d > maxDist) {
+          maxDist = d;
+          splitIdx = i;
+        }
+      }
+      if (maxDist > epsilonM && splitIdx !== -1) {
+        keep[splitIdx] = 1;
+        stack.push([startIdx, splitIdx], [splitIdx, endIdx]);
+      }
+    }
+
+    const out = [];
+    for (let i = 0; i < points.length; i += 1) {
+      if (keep[i]) out.push(points[i]);
+    }
+    return out;
+  }
+
   function handlePosition(position) {
     if (!trackingState) return;
     const vehicle = trackingState.vehicle || "raize";
     const mapState = trackerMaps[vehicle];
-    const { latitude: lat, longitude: lng, accuracy, speed } = position.coords;
+    const coords = position.coords || {};
+    const rawLat = coords.latitude;
+    const rawLng = coords.longitude;
+    const accuracy = Number.isFinite(coords.accuracy) && coords.accuracy > 0 ? coords.accuracy : 25;
+    const rawSpeedMps =
+      typeof coords.speed === "number" && Number.isFinite(coords.speed) && coords.speed >= 0
+        ? coords.speed
+        : null;
+    const speedAccMps =
+      typeof coords.speedAccuracy === "number" && Number.isFinite(coords.speedAccuracy)
+        ? coords.speedAccuracy
+        : null;
+    const provider = typeof position.provider === "string" ? position.provider : null;
+    const elapsedMs = typeof position.elapsedMs === "number" ? position.elapsedMs : null;
     const ts = position.timestamp || Date.now();
-    lastKnownLocation = { lat, lng, accuracy: accuracy || 25, ts };
 
-    if (trackingState.points.length > 0 && accuracy > MAX_ACCEPTABLE_ACCURACY_M) {
+    // Layer 1: Sanity, provider, monotonic timestamp & accuracy gates
+    if (!Number.isFinite(rawLat) || !Number.isFinite(rawLng) || (rawLat === 0 && rawLng === 0)) {
+      return;
+    }
+    if (provider && provider !== "gps" && provider !== "fused") {
+      return;
+    }
+    if (elapsedMs !== null) {
+      if (trackingState.lastElapsedMs !== null && elapsedMs <= trackingState.lastElapsedMs) {
+        return;
+      }
+    }
+    if (trackingState.lastAcceptedFix && ts <= trackingState.lastAcceptedFix.ts) {
       return;
     }
 
+    const timeSinceLastMs = trackingState.lastAcceptedFix
+      ? Math.max(0, ts - trackingState.lastAcceptedFix.ts)
+      : 0;
+    const maxAllowedAcc =
+      trackingState.points.length === 0
+        ? MAX_INITIAL_ACCURACY_M
+        : timeSinceLastMs > 15000
+        ? MAX_RELAXED_ACCURACY_M
+        : MAX_ACCEPTABLE_ACCURACY_M;
+
+    lastKnownLocation = { lat: rawLat, lng: rawLng, accuracy, ts };
+
+    if (accuracy > maxAllowedAcc) {
+      return;
+    }
+
+    // First fix initialization
     if (trackingState.points.length === 0) {
-      const initialSpeed =
-        typeof speed === "number" && Number.isFinite(speed) && speed >= 0 ? speed * 3.6 : 0;
-      trackingState.currentSpeedKmh = initialSpeed;
-      trackingState.maxSpeedKmh = Math.max(trackingState.maxSpeedKmh, initialSpeed);
-      trackingState.lastSpeedAt = ts;
-      trackingState.points.push({ lat, lng, ts });
-      trackingState.dwellAnchor = { lat, lng, ts, recorded: false };
-      ensureLiveMap(lat, lng, vehicle);
+      if (!trackingState.kalman) trackingState.kalman = createGpsKalmanFilter();
+      const filtered = trackingState.kalman.process(
+        rawLat,
+        rawLng,
+        accuracy,
+        ts,
+        rawSpeedMps || 0
+      );
+      const initialSpeedKmh = rawSpeedMps !== null ? rawSpeedMps * 3.6 : 0;
+      const cleanSpeedKmh = initialSpeedKmh < SPEED_DEADBAND_KMH ? 0 : initialSpeedKmh;
+      trackingState.smoothedSpeedKmh = cleanSpeedKmh;
+      trackingState.currentSpeedKmh = cleanSpeedKmh;
+      trackingState.maxSpeedKmh = Math.max(trackingState.maxSpeedKmh, cleanSpeedKmh);
+      trackingState.lastSpeedAt = Date.now();
+      trackingState.lastElapsedMs = elapsedMs;
+      trackingState.lastAcceptedFix = {
+        lat: rawLat,
+        lng: rawLng,
+        ts,
+        speedMps: rawSpeedMps || 0,
+        accuracy,
+      };
+      trackingState.points.push({ lat: filtered.lat, lng: filtered.lng, ts });
+      trackingState.dwellAnchor = { lat: filtered.lat, lng: filtered.lng, ts, recorded: false };
+      ensureLiveMap(filtered.lat, filtered.lng, vehicle);
       createOrUpdateLiveMarkers(trackingState.points, vehicle, accuracy);
       updateTrackerMetrics();
       saveActiveTrackingState();
       return;
     }
 
+    // Layer 2: Kinematic outlier & teleportation rejection
+    const maxPlausibleSpeedKmh = vehicle === "scooter" ? 85 : 160;
+    const prevFix = trackingState.lastAcceptedFix || {
+      lat: trackingState.points[trackingState.points.length - 1].lat,
+      lng: trackingState.points[trackingState.points.length - 1].lng,
+      ts: trackingState.points[trackingState.points.length - 1].ts || ts,
+      speedMps: (trackingState.currentSpeedKmh || 0) / 3.6,
+      accuracy: 15,
+    };
+    const dtSec = Math.max(0.2, (ts - prevFix.ts) / 1000);
+    const rawStepM = haversineKm(prevFix.lat, prevFix.lng, rawLat, rawLng) * 1000;
+    const impliedSpeedMps = rawStepM / dtSec;
+    const impliedSpeedKmh = impliedSpeedMps * 3.6;
+
+    const hasReliableDoppler =
+      rawSpeedMps !== null && (speedAccMps === null || speedAccMps <= 2.5);
+    const isImpossibleSpeed = dtSec < 15 && impliedSpeedKmh > maxPlausibleSpeedKmh;
+    const maxAccelSpeedMps =
+      Math.max(prevFix.speedMps || 0, rawSpeedMps || 0) +
+      MAX_PLAUSIBLE_ACCEL_MPS2 * dtSec +
+      Math.max(6.0, (accuracy + (prevFix.accuracy || 10)) / Math.max(1, dtSec));
+    const isImpossibleAccel = dtSec <= 5 && rawStepM > 22 && impliedSpeedMps > maxAccelSpeedMps;
+    const isStationaryMultipathJump =
+      hasReliableDoppler &&
+      rawSpeedMps < 1.0 &&
+      dtSec <= 4.5 &&
+      rawStepM > Math.max(18, accuracy * 1.4);
+
+    if (isImpossibleSpeed || isImpossibleAccel || isStationaryMultipathJump) {
+      // Allow re-anchor only if 3 consecutive fixes agree on the new location (e.g. tunnel exit)
+      const pending = trackingState.pendingReanchorFix;
+      if (pending && haversineKm(pending.lat, pending.lng, rawLat, rawLng) * 1000 < 35) {
+        trackingState.consecutiveRejects = (trackingState.consecutiveRejects || 0) + 1;
+      } else {
+        trackingState.consecutiveRejects = 1;
+      }
+      trackingState.pendingReanchorFix = { lat: rawLat, lng: rawLng, ts };
+
+      if (trackingState.consecutiveRejects < 3) {
+        return;
+      }
+      // Genuine location shift confirmed by 3 consecutive agreeing fixes -> reset Kalman
+      if (trackingState.kalman) trackingState.kalman.reset();
+    }
+
+    trackingState.consecutiveRejects = 0;
+    trackingState.pendingReanchorFix = null;
+    if (elapsedMs !== null) trackingState.lastElapsedMs = elapsedMs;
+
+    // Layer 3: Accuracy-weighted 2D Kalman filter
+    if (!trackingState.kalman) trackingState.kalman = createGpsKalmanFilter();
+    const filterSpeedHintMps = hasReliableDoppler
+      ? rawSpeedMps
+      : Math.min(impliedSpeedMps, maxPlausibleSpeedKmh / 3.6);
+    const filtered = trackingState.kalman.process(
+      rawLat,
+      rawLng,
+      accuracy,
+      ts,
+      filterSpeedHintMps
+    );
+    const lat = filtered.lat;
+    const lng = filtered.lng;
+
     const lastPt = trackingState.points[trackingState.points.length - 1];
     const stepKm = haversineKm(lastPt.lat, lastPt.lng, lat, lng);
+    const stepM = stepKm * 1000;
     const dtMs = Math.max(0, ts - (lastPt.ts || ts));
 
-    // Ignore stationary GPS jitter so real-world distance matches map apps accurately
-    const isLikelyJitter =
-      accuracy > 25 &&
-      stepKm < 0.015 &&
-      (typeof speed !== "number" || !Number.isFinite(speed) || speed < 0.6);
-
-    // Compute live speed from GPS speed or distance/time fallback
-    let nextSpeedKmh = null;
-    if (typeof speed === "number" && Number.isFinite(speed) && speed >= 0) {
-      nextSpeedKmh = speed * 3.6;
-    } else if (!isLikelyJitter && stepKm >= MIN_STEP_KM && dtMs >= 1000) {
-      nextSpeedKmh = Math.min(180, stepKm / (dtMs / 3600000));
+    // Layer 4: Smooth Doppler speedometer with stationary deadband (like KTW Speedometer)
+    let measuredSpeedKmh = null;
+    if (hasReliableDoppler) {
+      measuredSpeedKmh = Math.min(maxPlausibleSpeedKmh, rawSpeedMps * 3.6);
+    } else if (stepM >= Math.max(8, accuracy * 0.75) && dtMs >= 1000) {
+      measuredSpeedKmh = Math.min(maxPlausibleSpeedKmh, stepKm / (dtMs / 3600000));
     }
-    if (nextSpeedKmh !== null) {
-      trackingState.currentSpeedKmh = nextSpeedKmh < 1.5 ? 0 : nextSpeedKmh;
-      trackingState.maxSpeedKmh = Math.max(trackingState.maxSpeedKmh, trackingState.currentSpeedKmh);
+
+    if (measuredSpeedKmh !== null) {
+      if (measuredSpeedKmh < SPEED_DEADBAND_KMH) {
+        trackingState.smoothedSpeedKmh = 0;
+        trackingState.currentSpeedKmh = 0;
+      } else {
+        const prevSmoothed = Number.isFinite(trackingState.smoothedSpeedKmh)
+          ? trackingState.smoothedSpeedKmh
+          : measuredSpeedKmh;
+        const nextSmoothed =
+          prevSmoothed === 0
+            ? measuredSpeedKmh
+            : prevSmoothed + SPEED_EMA_ALPHA * (measuredSpeedKmh - prevSmoothed);
+        trackingState.smoothedSpeedKmh = nextSmoothed;
+        trackingState.currentSpeedKmh = nextSmoothed < SPEED_DEADBAND_KMH ? 0 : nextSmoothed;
+        if (accuracy <= MAX_ACCEPTABLE_ACCURACY_M) {
+          trackingState.maxSpeedKmh = Math.max(
+            trackingState.maxSpeedKmh,
+            trackingState.currentSpeedKmh
+          );
+        }
+      }
       trackingState.lastSpeedAt = Date.now();
     }
 
-    if (!isLikelyJitter && stepKm >= MIN_STEP_KM) {
+    trackingState.lastAcceptedFix = {
+      lat: rawLat,
+      lng: rawLng,
+      ts,
+      speedMps: (trackingState.currentSpeedKmh || 0) / 3.6,
+      accuracy,
+    };
+
+    // Layer 5: Stationary drift deadband + adaptive step threshold + real-time V-spike scrubber
+    const isMoving =
+      (hasReliableDoppler && rawSpeedMps >= 0.7) ||
+      stepM >= Math.max(14, accuracy * 1.15);
+    const adaptiveMinStepM = isMoving
+      ? Math.max(MIN_STEP_KM * 1000, Math.min(12, accuracy * 0.6))
+      : Math.max(18, accuracy * 1.4);
+
+    if (stepM >= adaptiveMinStepM) {
       const newPt = { lat, lng, ts };
       trackingState.distanceKm += stepKm;
       trackingState.points.push(newPt);
+
+      // Immediately scrub any 1-point lateral boomerang spike and refund fake distance
+      scrubTrailingSpike(trackingState);
+
       createOrUpdateLiveMarkers(trackingState.points, vehicle, accuracy);
 
       if (mapState.map && mapState.autoFollow) {
@@ -1824,6 +2162,9 @@
       }
 
       saveActiveTrackingState();
+    } else {
+      // Keep live blue dot & accuracy ring fresh even when stopped at a red light
+      updateCurrentLocationVisuals(lat, lng, accuracy, vehicle);
     }
 
     const anchor = trackingState.dwellAnchor;
@@ -1871,14 +2212,16 @@
   }
 
   function downsamplePoints(points) {
-    if (points.length <= MAX_STORED_POINTS) return points;
-    const step = Math.ceil(points.length / MAX_STORED_POINTS);
-    const sampled = points.filter((_, idx) => idx % step === 0);
-    const last = points[points.length - 1];
-    if (sampled[sampled.length - 1] !== last) {
-      sampled.push(last);
+    if (!Array.isArray(points) || points.length <= 2) return points;
+    const scrubbed = scrubRouteSpikes(points);
+    // Use Ramer-Douglas-Peucker to preserve road curves cleanly while removing micro-jitter
+    let epsilonM = 2.0;
+    let simplified = rdpSimplifyPoints(scrubbed, epsilonM);
+    while (simplified.length > MAX_STORED_POINTS && epsilonM < 25) {
+      epsilonM *= 1.5;
+      simplified = rdpSimplifyPoints(scrubbed, epsilonM);
     }
-    return sampled;
+    return simplified;
   }
 
   function formatCoordFallback(lat, lng) {
