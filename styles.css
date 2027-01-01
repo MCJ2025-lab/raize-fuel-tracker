@@ -1323,7 +1323,58 @@ button:disabled {
 /* Collapsible Maintenance Section */
 .maint-header-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.maint-vehicle-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.maint-vehicle-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  text-align: left;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.maint-vehicle-btn:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  color: var(--text);
+}
+
+.maint-vehicle-btn.active {
+  background: var(--accent-soft);
+  border-color: rgba(225, 29, 72, 0.55);
+  color: #fff;
+}
+
+.maint-vehicle-btn[data-maint-vehicle="veloz"].active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+
+.maint-vehicle-btn .mv-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.maint-vehicle-btn .mv-rate {
+  font-size: 0.76rem;
+  font-weight: 600;
+  opacity: 0.88;
+  font-variant-numeric: tabular-nums;
 }
 
 .maint-body.collapsed {
@@ -1365,6 +1416,60 @@ button:disabled {
 .cell-main {
   font-weight: 600;
   display: block;
+}
+
+.trip-title-main {
+  display: block;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.trip-datetime-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* History Date Group Header Row */
+.trip-table tbody tr.history-date-group-row {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.trip-table tbody tr.history-date-group-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.trip-table tbody tr.history-date-group-row td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-date-group-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.history-date-group-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #e2e8f0;
+}
+
+.history-date-group-meta {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .time-sub,
@@ -2019,6 +2124,29 @@ button:disabled {
     border-radius: 12px;
     background: var(--surface-elevated);
     border: 1px solid var(--border);
+  }
+
+  .trip-table tbody tr.history-date-group-row {
+    display: block;
+    padding: 8px 2px 2px;
+    margin-top: 4px;
+    border-radius: 0;
+    background: transparent;
+    border: none;
+  }
+
+  .trip-table tbody tr.history-date-group-row:first-child {
+    margin-top: 0;
+    padding-top: 0;
+  }
+
+  .trip-table tbody tr.history-date-group-row td {
+    padding: 0;
+    border-bottom: none;
+  }
+
+  .trip-table tbody tr.history-date-group-row:hover {
+    background: transparent;
   }
 
   .trip-table tbody tr:hover {

@@ -3,6 +3,8 @@
   const LAST_PRICE_KEY = "raize_last_fuel_price_v1";
   const LAST_MAINT_RATE_KEY = "raize_last_maint_rate_v1";
   const MAINT_ITEMS_KEY = "raize_maint_items_v1";
+  const VELOZ_MAINT_ITEMS_KEY = "veloz_maint_items_v1";
+  const ACTIVE_MAINT_VEHICLE_KEY = "raize_active_maint_vehicle_v1";
   const ACTIVE_TRACK_KEY = "raize_active_track_v1";
   const MAP_THEME_KEY = "raize_map_theme_v1";
   const TOMTOM_KEY_STORAGE = "raize_tomtom_key_v1";
@@ -90,6 +92,51 @@
     },
   ];
 
+  const DEFAULT_VELOZ_MAINT_ITEMS = [
+    {
+      id: "oil-pms",
+      name: "Oil Change & Filters (PMS)",
+      note: "1.5L 4-cyl full synthetic (4L) + filters + labor",
+      intervalKm: 10000,
+      cost: 5500,
+    },
+    {
+      id: "tires",
+      name: "Tires (Set of 4 — 17\")",
+      note: "205/50 R17 Bridgestone / Yokohama / Dunlop",
+      intervalKm: 45000,
+      cost: 26000,
+    },
+    {
+      id: "brakes",
+      name: "Brake Pads & Cleaning (F+R Discs)",
+      note: "Front & rear disc pads (EPB) + rotor check",
+      intervalKm: 35000,
+      cost: 6500,
+    },
+    {
+      id: "battery-plugs",
+      name: "Battery & Spark Plugs (4x)",
+      note: "Maintenance-free battery + 4 iridium plugs",
+      intervalKm: 30000,
+      cost: 7500,
+    },
+    {
+      id: "fluids",
+      name: "Major Fluids (CVT, Coolant, Brake)",
+      note: "CVT fluid + SLLC coolant + brake fluid",
+      intervalKm: 40000,
+      cost: 7000,
+    },
+    {
+      id: "suspension",
+      name: "Suspension & Alignment",
+      note: "7-seater alignment + bushings/shocks",
+      intervalKm: 25000,
+      cost: 7000,
+    },
+  ];
+
   // Layout & navigation elements
   const gridLayout = document.querySelector(".grid-layout");
   const tabButtons = document.querySelectorAll(".tab-btn");
@@ -157,6 +204,12 @@
   const maintBodyEl = document.getElementById("maint-body");
   const maintToggleBtn = document.getElementById("maint-toggle-btn");
   const maintHeaderSummaryEl = document.getElementById("maint-header-summary");
+  const maintVehicleLabelEl = document.getElementById("maint-vehicle-label");
+  const maintVehicleButtons = document.querySelectorAll(".maint-vehicle-btn");
+  const maintRaizeChipRateEl = document.getElementById("maint-raize-chip-rate");
+  const maintVelozChipRateEl = document.getElementById("maint-veloz-chip-rate");
+  const maintTotalLabelEl = document.getElementById("maint-total-label");
+  const applyMaintRateBtn = document.getElementById("apply-maint-rate-btn");
   const maintTbody = document.getElementById("maint-tbody");
   const maintTotalRateEl = document.getElementById("maint-total-rate");
   const resetMaintBtn = document.getElementById("reset-maint-btn");
@@ -342,6 +395,8 @@
 
   let trips = loadJsonArray(STORAGE_KEY, []);
   let maintItems = loadMaintItems();
+  let velozMaintItems = loadVelozMaintItems();
+  let activeMaintVehicle = loadActiveMaintVehicle();
   let scooterHistory = loadJsonArray(SCOOTER_HISTORY_KEY, []);
   let scooterRides = loadJsonArray(SCOOTER_RIDES_KEY, []);
   let scooterKwhRate = loadScooterKwhRate();
@@ -496,6 +551,38 @@
     }));
   }
 
+  function loadVelozMaintItems() {
+    const saved = loadJsonArray(VELOZ_MAINT_ITEMS_KEY, null);
+    if (!saved || saved.length !== DEFAULT_VELOZ_MAINT_ITEMS.length) {
+      return DEFAULT_VELOZ_MAINT_ITEMS.map((item) => ({ ...item }));
+    }
+    return saved.map((item, idx) => ({
+      ...DEFAULT_VELOZ_MAINT_ITEMS[idx],
+      intervalKm:
+        Number(item.intervalKm) > 0
+          ? Number(item.intervalKm)
+          : DEFAULT_VELOZ_MAINT_ITEMS[idx].intervalKm,
+      cost: Number(item.cost) >= 0 ? Number(item.cost) : DEFAULT_VELOZ_MAINT_ITEMS[idx].cost,
+    }));
+  }
+
+  function loadActiveMaintVehicle() {
+    try {
+      const saved = localStorage.getItem(ACTIVE_MAINT_VEHICLE_KEY);
+      return saved === "veloz" ? "veloz" : "raize";
+    } catch {
+      return "raize";
+    }
+  }
+
+  function getActiveMaintItems() {
+    return activeMaintVehicle === "veloz" ? velozMaintItems : maintItems;
+  }
+
+  function getMaintVehicleName(vehicle = activeMaintVehicle) {
+    return vehicle === "veloz" ? "Toyota Veloz" : "Toyota Raize";
+  }
+
   function saveTrips() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(trips));
   }
@@ -511,6 +598,7 @@
   function saveMaintItems() {
     try {
       localStorage.setItem(MAINT_ITEMS_KEY, JSON.stringify(maintItems));
+      localStorage.setItem(VELOZ_MAINT_ITEMS_KEY, JSON.stringify(velozMaintItems));
     } catch {
       // Ignore storage write failures
     }
@@ -662,9 +750,17 @@
   function syncHeaderWearRate() {
     const rate = Number.parseFloat(maintRateInput.value);
     const displayRate = Number.isFinite(rate) && rate >= 0 ? rate : 0;
-    const text = `${formatPeso(displayRate)}/km`;
-    headerWearRateEl.textContent = text;
-    maintHeaderSummaryEl.textContent = `${formatPeso(displayRate)} / km`;
+    headerWearRateEl.textContent = `${formatPeso(displayRate)}/km`;
+    const activeRate = computeMaintWearRate(getActiveMaintItems());
+    if (maintHeaderSummaryEl) {
+      maintHeaderSummaryEl.textContent = `${formatPeso(activeRate)} / km`;
+    }
+    if (maintRaizeChipRateEl) {
+      maintRaizeChipRateEl.textContent = `${formatPeso(computeMaintWearRate(maintItems))} / km`;
+    }
+    if (maintVelozChipRateEl) {
+      maintVelozChipRateEl.textContent = `${formatPeso(computeMaintWearRate(velozMaintItems))} / km`;
+    }
   }
 
   function formatNumber(value, decimals) {
@@ -857,9 +953,20 @@
   }
 
   function renderMaintTable() {
+    const items = getActiveMaintItems();
+    const vehicleName = getMaintVehicleName();
+
+    if (maintVehicleLabelEl) maintVehicleLabelEl.textContent = vehicleName;
+    if (maintTotalLabelEl) maintTotalLabelEl.textContent = `${vehicleName} Total Wear Rate`;
+    maintVehicleButtons.forEach((btn) => {
+      const isSelected = btn.dataset.maintVehicle === activeMaintVehicle;
+      btn.classList.toggle("active", isSelected);
+      btn.setAttribute("aria-selected", String(isSelected));
+    });
+
     maintTbody.replaceChildren();
 
-    for (const item of maintItems) {
+    for (const item of items) {
       const tr = document.createElement("tr");
 
       const tdName = document.createElement("td");
@@ -916,20 +1023,24 @@
       maintTbody.append(tr);
     }
 
-    const totalRate = computeMaintWearRate(maintItems);
+    const totalRate = computeMaintWearRate(items);
     maintTotalRateEl.textContent = `${formatPeso(totalRate)} / km`;
+    syncHeaderWearRate();
   }
 
   function syncWearRateFromTable() {
     saveMaintItems();
-    const totalRate = computeMaintWearRate(maintItems);
+    const totalRate = computeMaintWearRate(getActiveMaintItems());
     maintTotalRateEl.textContent = `${formatPeso(totalRate)} / km`;
-    maintRateInput.value = totalRate.toFixed(2);
-    try {
-      localStorage.setItem(LAST_MAINT_RATE_KEY, maintRateInput.value);
-    } catch {
-      // Ignore storage write failures
+    if (activeMaintVehicle === "raize") {
+      maintRateInput.value = totalRate.toFixed(2);
+      try {
+        localStorage.setItem(LAST_MAINT_RATE_KEY, maintRateInput.value);
+      } catch {
+        // Ignore storage write failures
+      }
     }
+    syncHeaderWearRate();
     scheduleSettingsSync();
     updatePreview();
   }
@@ -2468,10 +2579,19 @@
       },
     };
 
-    trips.push(tripRecord);
-    saveTrips();
-    renderAll();
-    cloudUpsertTrip(tripRecord);
+    const existingMatch = findMatchingDuplicateTrip(trips, tripRecord);
+    if (existingMatch) {
+      const { merged } = mergeDuplicateTripPair(tripRecord, existingMatch);
+      trips = trips.map((item) => (item.id === existingMatch.id ? merged : item));
+      saveTrips();
+      renderAll();
+      cloudUpsertTrip(merged);
+    } else {
+      trips.push(tripRecord);
+      saveTrips();
+      renderAll();
+      cloudUpsertTrip(tripRecord);
+    }
 
     setTrackingButtons(false, "raize");
     setTrackerStatus("idle", "raize");
@@ -2570,6 +2690,122 @@
     return "low";
   }
 
+  function parseTimeToMinutes(timeStr) {
+    if (!timeStr || typeof timeStr !== "string") return NaN;
+    const [h, m] = timeStr.split(":").map(Number);
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return NaN;
+    return h * 60 + m;
+  }
+
+  function hasTripGpsRoute(trip) {
+    return Boolean(trip?.route && Array.isArray(trip.route.points) && trip.route.points.length > 0);
+  }
+
+  function areTripsLikelyDuplicate(a, b) {
+    if (!a || !b || a.date !== b.date) return false;
+    const minA = parseTimeToMinutes(a.time);
+    const minB = parseTimeToMinutes(b.time);
+    if (!Number.isFinite(minA) || !Number.isFinite(minB)) return false;
+    if (Math.abs(minA - minB) > 2) return false;
+
+    const aHasRoute = hasTripGpsRoute(a);
+    const bHasRoute = hasTripGpsRoute(b);
+    const maxDist = Math.max(Number(a.distanceKm) || 0, Number(b.distanceKm) || 0, 1);
+    const distDiff = Math.abs((Number(a.distanceKm) || 0) - (Number(b.distanceKm) || 0));
+    const closeDistance = distDiff <= Math.max(1.5, maxDist * 0.25);
+
+    if (aHasRoute !== bHasRoute && closeDistance) return true;
+    if (a.time === b.time && closeDistance && (a.avgKml === null || b.avgKml === null)) return true;
+    return false;
+  }
+
+  function findMatchingDuplicateTrip(list, candidate, excludeId = null) {
+    return list.find((item) => item.id !== excludeId && areTripsLikelyDuplicate(item, candidate)) || null;
+  }
+
+  function mergeDuplicateTripPair(a, b) {
+    const aHasRoute = hasTripGpsRoute(a);
+    const bHasRoute = hasTripGpsRoute(b);
+    const primary = aHasRoute && !bHasRoute ? a : bHasRoute && !aHasRoute ? b : a;
+    const secondary = primary === a ? b : a;
+
+    const distanceKm =
+      primary.distanceKm > 0 ? primary.distanceKm : secondary.distanceKm;
+    const avgKml =
+      primary.avgKml !== null && Number.isFinite(primary.avgKml)
+        ? primary.avgKml
+        : secondary.avgKml !== null && Number.isFinite(secondary.avgKml)
+        ? secondary.avgKml
+        : null;
+    const fuelPrice =
+      primary.fuelPrice > 0 ? primary.fuelPrice : secondary.fuelPrice > 0 ? secondary.fuelPrice : 0;
+    const maintRate =
+      primary.maintRate !== undefined && primary.maintRate !== null
+        ? primary.maintRate
+        : secondary.maintRate ?? 0;
+    const note =
+      (primary.note && primary.note.trim()) || (secondary.note && secondary.note.trim()) || "";
+    const costs = computeOperatingCosts(distanceKm, avgKml, fuelPrice, maintRate);
+
+    const merged = {
+      ...secondary,
+      ...primary,
+      id: primary.id,
+      date: primary.date,
+      time: primary.time,
+      avgKml: costs.litersUsed !== null ? avgKml : null,
+      distanceKm,
+      litersUsed: costs.litersUsed,
+      fuelPrice,
+      cost: costs.gasCost,
+      gasPerKm: costs.gasPerKm,
+      maintRate: costs.maintRate,
+      maintCost: costs.maintCost,
+      totalCost: costs.totalCost,
+      allInPerKm: costs.allInPerKm,
+      avgSpeedKmh: primary.avgSpeedKmh ?? secondary.avgSpeedKmh ?? null,
+      maxSpeedKmh: primary.maxSpeedKmh ?? secondary.maxSpeedKmh ?? null,
+      note,
+      route: primary.route || secondary.route || undefined,
+    };
+
+    return { merged, removedId: secondary.id };
+  }
+
+  function dedupeTripsList(list) {
+    const result = [];
+    const removedIds = [];
+    const updatedRecords = [];
+
+    for (const trip of list) {
+      const matchIdx = result.findIndex((existing) => areTripsLikelyDuplicate(existing, trip));
+      if (matchIdx === -1) {
+        result.push(trip);
+      } else {
+        const { merged, removedId } = mergeDuplicateTripPair(result[matchIdx], trip);
+        result[matchIdx] = merged;
+        removedIds.push(removedId);
+        updatedRecords.push(merged);
+      }
+    }
+
+    return { trips: result, removedIds, updatedRecords };
+  }
+
+  function getTripDisplayTitle(trip, hasRoute, fallbackLabel = "Manual Drive") {
+    const cleanNote = (trip.note || "").trim();
+    if (cleanNote) return cleanNote;
+    if (hasRoute && trip.route?.places?.length >= 2) {
+      const first = trip.route.places[0].name;
+      const last = trip.route.places[trip.route.places.length - 1].name;
+      if (first && last) return `${first} → ${last}`;
+    }
+    if (hasRoute && trip.route?.places?.length === 1 && trip.route.places[0].name) {
+      return trip.route.places[0].name;
+    }
+    return hasRoute ? "GPS Drive" : fallbackLabel;
+  }
+
   function renderHistory() {
     const hasAnyTrips = trips.length > 0;
     const filtered = getFilteredTrips();
@@ -2594,191 +2830,228 @@
     tripTbody.replaceChildren();
     if (!hasFilteredTrips) return;
 
+    // Group trips by date so each day has one clean organized section
+    const dateGroups = new Map();
     for (const trip of filtered) {
-      const tr = document.createElement("tr");
-      const hasRoute = Boolean(
-        trip.route && Array.isArray(trip.route.points) && trip.route.points.length > 0
-      );
-      const maintCost =
-        trip.maintCost !== undefined && trip.maintCost !== null && Number.isFinite(trip.maintCost)
-          ? trip.maintCost
-          : null;
-      const maintRate =
-        trip.maintRate !== undefined && trip.maintRate !== null && Number.isFinite(trip.maintRate)
-          ? trip.maintRate
-          : null;
+      const key = trip.date || "Unknown";
+      if (!dateGroups.has(key)) dateGroups.set(key, []);
+      dateGroups.get(key).push(trip);
+    }
 
-      // Date, Time, Tags & Places
-      const tdDate = document.createElement("td");
-      const dateSpan = document.createElement("span");
-      dateSpan.className = "date-main";
-      dateSpan.textContent = formatDisplayDate(trip.date);
+    for (const [dateKey, dayTrips] of dateGroups.entries()) {
+      const dayDist = dayTrips.reduce((sum, t) => sum + (Number(t.distanceKm) || 0), 0);
+      const dayCost = dayTrips.reduce((sum, t) => {
+        if (t.totalCost !== null && t.totalCost !== undefined && Number.isFinite(t.totalCost)) {
+          return sum + t.totalCost;
+        }
+        if (t.cost !== null && Number.isFinite(t.cost)) {
+          return sum + t.cost + (Number(t.maintCost) || 0);
+        }
+        return sum;
+      }, 0);
 
-      const timeSpan = document.createElement("span");
-      timeSpan.className = "time-sub";
-      timeSpan.textContent = formatDisplayTime(trip.time);
+      const groupTr = document.createElement("tr");
+      groupTr.className = "history-date-group-row";
+      const groupTd = document.createElement("td");
+      groupTd.colSpan = 9;
+      const groupBar = document.createElement("div");
+      groupBar.className = "history-date-group-bar";
 
-      tdDate.append(dateSpan, timeSpan);
+      const groupTitle = document.createElement("span");
+      groupTitle.className = "history-date-group-title";
+      groupTitle.textContent = formatDisplayDate(dateKey);
 
-      if (hasRoute || trip.note) {
-        const tagRow = document.createElement("div");
-        tagRow.className = "tag-row";
+      const groupMeta = document.createElement("span");
+      groupMeta.className = "history-date-group-meta";
+      const countLabel = `${dayTrips.length} trip${dayTrips.length === 1 ? "" : "s"}`;
+      const costLabel = dayCost > 0 ? ` · ${formatPeso(dayCost)}` : "";
+      groupMeta.textContent = `${countLabel} · ${formatNumber(dayDist, 2)} km${costLabel}`;
+
+      groupBar.append(groupTitle, groupMeta);
+      groupTd.append(groupBar);
+      groupTr.append(groupTd);
+      tripTbody.append(groupTr);
+
+      for (const trip of dayTrips) {
+        const tr = document.createElement("tr");
+        const hasRoute = hasTripGpsRoute(trip);
+        const maintCost =
+          trip.maintCost !== undefined && trip.maintCost !== null && Number.isFinite(trip.maintCost)
+            ? trip.maintCost
+            : null;
+        const maintRate =
+          trip.maintRate !== undefined && trip.maintRate !== null && Number.isFinite(trip.maintRate)
+            ? trip.maintRate
+            : null;
+
+        // Title on top, Date & Time underneath, then GPS badge & places
+        const tdDate = document.createElement("td");
+        const titleText = getTripDisplayTitle(trip, hasRoute, "Manual Drive");
+        const titleSpan = document.createElement("span");
+        titleSpan.className = "trip-title-main";
+        titleSpan.textContent = titleText;
+
+        const dateTimeSpan = document.createElement("span");
+        dateTimeSpan.className = "trip-datetime-sub";
+        dateTimeSpan.textContent = `${formatDisplayDate(trip.date)} • ${formatDisplayTime(trip.time)}`;
+
+        tdDate.append(titleSpan, dateTimeSpan);
+
         if (hasRoute) {
+          const tagRow = document.createElement("div");
+          tagRow.className = "tag-row";
           const gpsBadge = document.createElement("span");
           gpsBadge.className = "gps-tag";
           gpsBadge.textContent = "App GPS";
           tagRow.append(gpsBadge);
+          tdDate.append(tagRow);
         }
-        if (trip.note) {
-          const noteBadge = document.createElement("span");
-          noteBadge.className = "note-tag";
-          noteBadge.textContent = trip.note;
-          tagRow.append(noteBadge);
+
+        if (hasRoute && trip.route.places?.length) {
+          const placesSummary = formatPlacesSummary(trip.route.places);
+          if (placesSummary && placesSummary !== titleText) {
+            const placesSpan = document.createElement("span");
+            placesSpan.className = "places-preview";
+            placesSpan.textContent = placesSummary;
+            tdDate.append(placesSpan);
+          }
         }
-        tdDate.append(tagRow);
-      }
 
-      if (hasRoute && trip.route.places?.length) {
-        const placesSpan = document.createElement("span");
-        placesSpan.className = "places-preview";
-        placesSpan.textContent = formatPlacesSummary(trip.route.places);
-        tdDate.append(placesSpan);
-      }
+        // Avg km/L
+        const tdAvg = document.createElement("td");
+        tdAvg.dataset.label = "Efficiency";
+        const effBadge = document.createElement("span");
+        effBadge.className = `eff-badge ${getEfficiencyClass(trip.avgKml)}`;
+        effBadge.textContent =
+          trip.avgKml !== null ? `${formatNumber(trip.avgKml, 1)} km/L` : "Pending";
+        tdAvg.append(effBadge);
 
-      // Avg km/L
-      const tdAvg = document.createElement("td");
-      tdAvg.dataset.label = "Efficiency";
-      const effBadge = document.createElement("span");
-      effBadge.className = `eff-badge ${getEfficiencyClass(trip.avgKml)}`;
-      effBadge.textContent =
-        trip.avgKml !== null ? `${formatNumber(trip.avgKml, 1)} km/L` : "Pending";
-      tdAvg.append(effBadge);
+        // Distance
+        const tdDist = document.createElement("td");
+        tdDist.dataset.label = "Distance";
+        const distMain = document.createElement("span");
+        distMain.className = "cell-main";
+        distMain.textContent = `${formatNumber(trip.distanceKm, 2)} km`;
+        tdDist.append(distMain);
+        if (trip.avgSpeedKmh !== undefined && trip.avgSpeedKmh !== null) {
+          const spdSub = document.createElement("span");
+          spdSub.className = "cell-sub";
+          spdSub.textContent = `Avg ${formatNumber(trip.avgSpeedKmh, 1)} km/h`;
+          tdDist.append(spdSub);
+        }
 
-      // Distance
-      const tdDist = document.createElement("td");
-      tdDist.dataset.label = "Distance";
-      const distMain = document.createElement("span");
-      distMain.className = "cell-main";
-      distMain.textContent = `${formatNumber(trip.distanceKm, 2)} km`;
-      tdDist.append(distMain);
-      if (trip.avgSpeedKmh !== undefined && trip.avgSpeedKmh !== null) {
-        const spdSub = document.createElement("span");
-        spdSub.className = "cell-sub";
-        spdSub.textContent = `Avg ${formatNumber(trip.avgSpeedKmh, 1)} km/h`;
-        tdDist.append(spdSub);
-      }
+        // Fuel Used
+        const tdFuel = document.createElement("td");
+        tdFuel.dataset.label = "Fuel";
+        tdFuel.textContent =
+          trip.litersUsed !== null ? `${formatNumber(trip.litersUsed, 3)} L` : "—";
 
-      // Fuel Used
-      const tdFuel = document.createElement("td");
-      tdFuel.dataset.label = "Fuel";
-      tdFuel.textContent =
-        trip.litersUsed !== null ? `${formatNumber(trip.litersUsed, 3)} L` : "—";
-
-      // Gas Cost
-      const tdGasCost = document.createElement("td");
-      tdGasCost.dataset.label = "Gas Cost";
-      if (trip.cost !== null && Number.isFinite(trip.cost)) {
-        const main = document.createElement("span");
-        main.className = "cell-main";
-        main.textContent = formatPeso(trip.cost);
-        const gasKm =
-          trip.gasPerKm ?? (trip.distanceKm > 0 ? trip.cost / trip.distanceKm : 0);
-        const sub = document.createElement("span");
-        sub.className = "cell-sub";
-        sub.textContent = `${formatPeso(gasKm)}/km`;
-        tdGasCost.append(main, sub);
-      } else {
-        tdGasCost.textContent = "—";
-      }
-
-      // Maintenance
-      const tdMaint = document.createElement("td");
-      tdMaint.dataset.label = "Maintenance";
-      if (maintCost !== null) {
-        const main = document.createElement("span");
-        main.className = "cell-main";
-        main.textContent = formatPeso(maintCost);
-        const sub = document.createElement("span");
-        sub.className = "cell-sub";
-        sub.textContent = maintRate !== null ? `${formatPeso(maintRate)}/km` : "";
-        tdMaint.append(main, sub);
-      } else {
-        tdMaint.textContent = "—";
-      }
-
-      // Total Operating Cost
-      const tdTotal = document.createElement("td");
-      tdTotal.dataset.label = "True Total";
-      if (trip.cost !== null && Number.isFinite(trip.cost)) {
-        const total = trip.totalCost ?? trip.cost + (maintCost ?? 0);
-        const allIn =
-          trip.allInPerKm ?? (trip.distanceKm > 0 ? total / trip.distanceKm : 0);
-        const main = document.createElement("span");
-        main.className = "cell-main";
-        main.textContent = formatPeso(total);
-        const sub = document.createElement("span");
-        sub.className = "cell-sub";
-        sub.textContent = `${formatPeso(allIn)}/km`;
-        tdTotal.append(main, sub);
-      } else {
-        tdTotal.textContent = "—";
-      }
-
-      // Comparison if driven with PrismZ1 Electric Scooter
-      const tdScooter = document.createElement("td");
-      tdScooter.dataset.label = "If Scooter";
-      const scooterEst = computeScooterTripEstimate(trip.distanceKm);
-      if (scooterEst) {
-        const sMain = document.createElement("span");
-        sMain.className = "scooter-cell-main";
-        sMain.textContent = formatPeso(scooterEst.cost);
-        const sSub = document.createElement("span");
-        sSub.className = "scooter-cell-sub";
+        // Gas Cost
+        const tdGasCost = document.createElement("td");
+        tdGasCost.dataset.label = "Gas Cost";
         if (trip.cost !== null && Number.isFinite(trip.cost)) {
-          const saved = trip.cost - scooterEst.cost;
-          sSub.textContent =
-            saved >= 0
-              ? `Save ${formatPeso(saved)}`
-              : `${scooterEst.battPctUsed.toFixed(0)}% batt`;
+          const main = document.createElement("span");
+          main.className = "cell-main";
+          main.textContent = formatPeso(trip.cost);
+          const gasKm =
+            trip.gasPerKm ?? (trip.distanceKm > 0 ? trip.cost / trip.distanceKm : 0);
+          const sub = document.createElement("span");
+          sub.className = "cell-sub";
+          sub.textContent = `${formatPeso(gasKm)}/km`;
+          tdGasCost.append(main, sub);
         } else {
-          sSub.textContent = `~${scooterEst.battPctUsed.toFixed(0)}% batt`;
+          tdGasCost.textContent = "—";
         }
-        tdScooter.append(sMain, sSub);
-      } else {
-        tdScooter.textContent = "—";
+
+        // Maintenance
+        const tdMaint = document.createElement("td");
+        tdMaint.dataset.label = "Maintenance";
+        if (maintCost !== null) {
+          const main = document.createElement("span");
+          main.className = "cell-main";
+          main.textContent = formatPeso(maintCost);
+          const sub = document.createElement("span");
+          sub.className = "cell-sub";
+          sub.textContent = maintRate !== null ? `${formatPeso(maintRate)}/km` : "";
+          tdMaint.append(main, sub);
+        } else {
+          tdMaint.textContent = "—";
+        }
+
+        // Total Operating Cost
+        const tdTotal = document.createElement("td");
+        tdTotal.dataset.label = "True Total";
+        if (trip.cost !== null && Number.isFinite(trip.cost)) {
+          const total = trip.totalCost ?? trip.cost + (maintCost ?? 0);
+          const allIn =
+            trip.allInPerKm ?? (trip.distanceKm > 0 ? total / trip.distanceKm : 0);
+          const main = document.createElement("span");
+          main.className = "cell-main";
+          main.textContent = formatPeso(total);
+          const sub = document.createElement("span");
+          sub.className = "cell-sub";
+          sub.textContent = `${formatPeso(allIn)}/km`;
+          tdTotal.append(main, sub);
+        } else {
+          tdTotal.textContent = "—";
+        }
+
+        // Comparison if driven with PrismZ1 Electric Scooter
+        const tdScooter = document.createElement("td");
+        tdScooter.dataset.label = "If Scooter";
+        const scooterEst = computeScooterTripEstimate(trip.distanceKm);
+        if (scooterEst) {
+          const sMain = document.createElement("span");
+          sMain.className = "scooter-cell-main";
+          sMain.textContent = formatPeso(scooterEst.cost);
+          const sSub = document.createElement("span");
+          sSub.className = "scooter-cell-sub";
+          if (trip.cost !== null && Number.isFinite(trip.cost)) {
+            const saved = trip.cost - scooterEst.cost;
+            sSub.textContent =
+              saved >= 0
+                ? `Save ${formatPeso(saved)}`
+                : `${scooterEst.battPctUsed.toFixed(0)}% batt`;
+          } else {
+            sSub.textContent = `~${scooterEst.battPctUsed.toFixed(0)}% batt`;
+          }
+          tdScooter.append(sMain, sSub);
+        } else {
+          tdScooter.textContent = "—";
+        }
+
+        // Actions
+        const tdActions = document.createElement("td");
+        const actionsWrap = document.createElement("div");
+        actionsWrap.className = "row-actions";
+
+        if (hasRoute) {
+          const mapBtn = document.createElement("button");
+          mapBtn.type = "button";
+          mapBtn.className = "btn-icon map-btn";
+          mapBtn.textContent = "View Map";
+          mapBtn.addEventListener("click", () => openRouteModal(trip));
+          actionsWrap.append(mapBtn);
+        }
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn-icon";
+        editBtn.textContent = trip.avgKml === null ? "Add km/L" : "Edit";
+        editBtn.addEventListener("click", () => startEditTrip(trip.id));
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "btn-icon delete";
+        deleteBtn.textContent = "Delete";
+        deleteBtn.addEventListener("click", () => deleteTrip(trip.id));
+
+        actionsWrap.append(editBtn, deleteBtn);
+        tdActions.append(actionsWrap);
+
+        tr.append(tdDate, tdAvg, tdDist, tdFuel, tdGasCost, tdMaint, tdTotal, tdScooter, tdActions);
+        tripTbody.append(tr);
       }
-
-      // Actions
-      const tdActions = document.createElement("td");
-      const actionsWrap = document.createElement("div");
-      actionsWrap.className = "row-actions";
-
-      if (hasRoute) {
-        const mapBtn = document.createElement("button");
-        mapBtn.type = "button";
-        mapBtn.className = "btn-icon map-btn";
-        mapBtn.textContent = "View Map";
-        mapBtn.addEventListener("click", () => openRouteModal(trip));
-        actionsWrap.append(mapBtn);
-      }
-
-      const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "btn-icon";
-      editBtn.textContent = trip.avgKml === null ? "Add km/L" : "Edit";
-      editBtn.addEventListener("click", () => startEditTrip(trip.id));
-
-      const deleteBtn = document.createElement("button");
-      deleteBtn.type = "button";
-      deleteBtn.className = "btn-icon delete";
-      deleteBtn.textContent = "Delete";
-      deleteBtn.addEventListener("click", () => deleteTrip(trip.id));
-
-      actionsWrap.append(editBtn, deleteBtn);
-      tdActions.append(actionsWrap);
-
-      tr.append(tdDate, tdAvg, tdDist, tdFuel, tdGasCost, tdMaint, tdTotal, tdScooter, tdActions);
-      tripTbody.append(tr);
     }
   }
 
@@ -2791,7 +3064,8 @@
     routeModalEl.hidden = false;
     routeModalCard.classList.remove("fullscreen");
     modalExpandBtn.textContent = "Maximize";
-    modalTitleEl.textContent = `${isScooter ? "PrismZ1 • " : ""}${formatDisplayDate(trip.date)} • ${formatDisplayTime(trip.time)}`;
+    const modalTripTitle = getTripDisplayTitle(trip, true, isScooter ? "PrismZ1 Ride" : "GPS Drive");
+    modalTitleEl.textContent = `${isScooter ? "PrismZ1 • " : ""}${modalTripTitle}`;
     const modeOrAvgText = isScooter
       ? (SCOOTER_MODES[trip.mode]?.label || "Speed 1")
       : trip.avgKml !== null
@@ -2802,7 +3076,7 @@
       trip.avgSpeedKmh !== undefined && trip.avgSpeedKmh !== null
         ? ` • Avg ${formatNumber(trip.avgSpeedKmh, 1)} km/h`
         : "";
-    modalSubtitleEl.textContent = `${formatNumber(trip.distanceKm, 2)} km • ${modeOrAvgText}${durText}${spdText}`;
+    modalSubtitleEl.textContent = `${formatDisplayDate(trip.date)} • ${formatDisplayTime(trip.time)} • ${formatNumber(trip.distanceKm, 2)} km • ${modeOrAvgText}${durText}${spdText}`;
 
     modalPlacesListEl.replaceChildren();
     const places = trip.route?.places || [];
@@ -3151,10 +3425,44 @@
       route: attachedRoute || undefined,
     };
 
+    let savedRecord = tripRecord;
+    let mergedIntoExisting = false;
+
     if (wasEditing) {
       trips = trips.map((item) => (item.id === editingId ? tripRecord : item));
     } else {
-      trips.push(tripRecord);
+      const existingMatch = findMatchingDuplicateTrip(trips, tripRecord);
+      if (existingMatch) {
+        const mergedRoute = attachedRoute || existingMatch.route || undefined;
+        const mergedDist =
+          hasTripGpsRoute(existingMatch) && existingMatch.distanceKm > 0
+            ? existingMatch.distanceKm
+            : distanceKm;
+        const mergedCosts = computeOperatingCosts(mergedDist, avgKml, fuelPrice, maintRate);
+        savedRecord = {
+          ...existingMatch,
+          date,
+          time,
+          avgKml,
+          distanceKm: mergedDist,
+          litersUsed: mergedCosts.litersUsed,
+          fuelPrice,
+          cost: mergedCosts.gasCost,
+          gasPerKm: mergedCosts.gasPerKm,
+          maintRate: mergedCosts.maintRate,
+          maintCost: mergedCosts.maintCost,
+          totalCost: mergedCosts.totalCost,
+          allInPerKm: mergedCosts.allInPerKm,
+          avgSpeedKmh: existingMatch.avgSpeedKmh ?? null,
+          maxSpeedKmh: existingMatch.maxSpeedKmh ?? null,
+          note: note || existingMatch.note || "",
+          route: mergedRoute,
+        };
+        trips = trips.map((item) => (item.id === existingMatch.id ? savedRecord : item));
+        mergedIntoExisting = true;
+      } else {
+        trips.push(tripRecord);
+      }
     }
 
     try {
@@ -3166,10 +3474,16 @@
 
     saveTrips();
     renderAll();
-    cloudUpsertTrip(tripRecord);
+    cloudUpsertTrip(savedRecord);
     scheduleSettingsSync();
     resetFormToNew({ keepDefaults: true });
-    showToast(wasEditing ? "Trip updated" : "Trip saved to History");
+    showToast(
+      wasEditing
+        ? "Trip updated"
+        : mergedIntoExisting
+        ? "Merged into existing GPS trip"
+        : "Trip saved to History"
+    );
   });
 
   [avgKmlInput, distanceInput, priceInput, maintRateInput].forEach((inputEl) => {
@@ -3222,11 +3536,52 @@
     });
   });
 
+  maintVehicleButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextVehicle = btn.dataset.maintVehicle === "veloz" ? "veloz" : "raize";
+      activeMaintVehicle = nextVehicle;
+      try {
+        localStorage.setItem(ACTIVE_MAINT_VEHICLE_KEY, activeMaintVehicle);
+      } catch {
+        // Ignore storage write failures
+      }
+      renderMaintTable();
+      if (maintBodyEl.classList.contains("collapsed") && !window.matchMedia("(max-width: 1020px)").matches) {
+        setMaintExpanded(true);
+      }
+    });
+  });
+
+  if (applyMaintRateBtn) {
+    applyMaintRateBtn.addEventListener("click", () => {
+      const rate = computeMaintWearRate(getActiveMaintItems());
+      maintRateInput.value = rate.toFixed(2);
+      try {
+        localStorage.setItem(LAST_MAINT_RATE_KEY, maintRateInput.value);
+      } catch {
+        // Ignore storage write failures
+      }
+      syncHeaderWearRate();
+      updatePreview();
+      scheduleSettingsSync();
+      showToast(`Applied ${getMaintVehicleName()} wear rate (${formatPeso(rate)}/km)`);
+    });
+  }
+
   resetMaintBtn.addEventListener("click", () => {
-    maintItems = DEFAULT_MAINT_ITEMS.map((item) => ({ ...item }));
-    renderMaintTable();
-    syncWearRateFromTable();
-    showToast("Maintenance defaults restored (₱1.60/km)");
+    if (activeMaintVehicle === "veloz") {
+      velozMaintItems = DEFAULT_VELOZ_MAINT_ITEMS.map((item) => ({ ...item }));
+      renderMaintTable();
+      syncWearRateFromTable();
+      const rate = computeMaintWearRate(velozMaintItems);
+      showToast(`Toyota Veloz defaults restored (${formatPeso(rate)}/km)`);
+    } else {
+      maintItems = DEFAULT_MAINT_ITEMS.map((item) => ({ ...item }));
+      renderMaintTable();
+      syncWearRateFromTable();
+      const rate = computeMaintWearRate(maintItems);
+      showToast(`Toyota Raize defaults restored (${formatPeso(rate)}/km)`);
+    }
   });
 
   function toggleLiveMapFullscreen(forceState, vehicle = "raize") {
@@ -3745,6 +4100,7 @@
       last_fuel_price: Number.isFinite(priceVal) && priceVal >= 0 ? priceVal : null,
       maint_rate: Number.isFinite(rateVal) && rateVal >= 0 ? rateVal : 1.6,
       maint_items: maintItems,
+      veloz_maint_items: velozMaintItems,
       kwh_rate: scooterKwhRate,
       scooter_mode: scooterMode,
       updated_at: new Date().toISOString(),
@@ -3815,12 +4171,22 @@
         }
       }
 
-      trips = mergedTrips;
+      const deduped = dedupeTripsList(mergedTrips);
+      trips = deduped.trips;
       scooterRides = mergedScooterRides;
       saveTrips();
       saveScooterRides();
       renderAll();
       renderScooterRidesAll();
+
+      if (deduped.removedIds.length > 0) {
+        for (const rec of deduped.updatedRecords) {
+          cloudUpsertTrip(rec);
+        }
+        for (const dupId of deduped.removedIds) {
+          cloudDeleteTrip(dupId);
+        }
+      }
 
       // Sync settings
       const { data: remoteSettings, error: settingsErr } = await supabaseClient
@@ -3837,8 +4203,16 @@
             cost: Number(item.cost) >= 0 ? Number(item.cost) : DEFAULT_MAINT_ITEMS[idx].cost,
           }));
           saveMaintItems();
-          renderMaintTable();
         }
+        if (Array.isArray(remoteSettings.veloz_maint_items) && remoteSettings.veloz_maint_items.length === DEFAULT_VELOZ_MAINT_ITEMS.length) {
+          velozMaintItems = remoteSettings.veloz_maint_items.map((item, idx) => ({
+            ...DEFAULT_VELOZ_MAINT_ITEMS[idx],
+            intervalKm: Number(item.intervalKm) > 0 ? Number(item.intervalKm) : DEFAULT_VELOZ_MAINT_ITEMS[idx].intervalKm,
+            cost: Number(item.cost) >= 0 ? Number(item.cost) : DEFAULT_VELOZ_MAINT_ITEMS[idx].cost,
+          }));
+          saveMaintItems();
+        }
+        renderMaintTable();
         if (remoteSettings.maint_rate !== null && Number.isFinite(Number(remoteSettings.maint_rate))) {
           maintRateInput.value = Number(remoteSettings.maint_rate).toFixed(2);
           localStorage.setItem(LAST_MAINT_RATE_KEY, maintRateInput.value);
@@ -4224,143 +4598,169 @@
     scooterRideTbody.replaceChildren();
     if (!hasFiltered) return;
 
+    const rideDateGroups = new Map();
     for (const ride of filtered) {
-      const tr = document.createElement("tr");
-      const hasRoute = Boolean(
-        ride.route && Array.isArray(ride.route.points) && ride.route.points.length > 0
-      );
+      const key = ride.date || "Unknown";
+      if (!rideDateGroups.has(key)) rideDateGroups.set(key, []);
+      rideDateGroups.get(key).push(ride);
+    }
 
-      // Date, Time, Tags & Places
-      const tdDate = document.createElement("td");
-      const dateSpan = document.createElement("span");
-      dateSpan.className = "date-main";
-      dateSpan.textContent = formatDisplayDate(ride.date);
+    for (const [dateKey, dayRides] of rideDateGroups.entries()) {
+      const dayDist = dayRides.reduce((sum, r) => sum + (Number(r.distanceKm) || 0), 0);
+      const dayCost = dayRides.reduce((sum, r) => sum + (Number(r.elecCost) || 0), 0);
 
-      const timeSpan = document.createElement("span");
-      timeSpan.className = "time-sub";
-      timeSpan.textContent = formatDisplayTime(ride.time);
+      const groupTr = document.createElement("tr");
+      groupTr.className = "history-date-group-row";
+      const groupTd = document.createElement("td");
+      groupTd.colSpan = 7;
+      const groupBar = document.createElement("div");
+      groupBar.className = "history-date-group-bar";
 
-      tdDate.append(dateSpan, timeSpan);
+      const groupTitle = document.createElement("span");
+      groupTitle.className = "history-date-group-title";
+      groupTitle.textContent = formatDisplayDate(dateKey);
 
-      if (hasRoute || ride.note) {
-        const tagRow = document.createElement("div");
-        tagRow.className = "tag-row";
+      const groupMeta = document.createElement("span");
+      groupMeta.className = "history-date-group-meta";
+      groupMeta.textContent = `${dayRides.length} ride${dayRides.length === 1 ? "" : "s"} · ${formatNumber(dayDist, 2)} km · ${formatPeso(dayCost)}`;
+
+      groupBar.append(groupTitle, groupMeta);
+      groupTd.append(groupBar);
+      groupTr.append(groupTd);
+      scooterRideTbody.append(groupTr);
+
+      for (const ride of dayRides) {
+        const tr = document.createElement("tr");
+        const hasRoute = hasTripGpsRoute(ride);
+
+        // Title on top, Date & Time underneath, then GPS badge & places
+        const tdDate = document.createElement("td");
+        const titleText = getTripDisplayTitle(ride, hasRoute, "Scooter Ride");
+        const titleSpan = document.createElement("span");
+        titleSpan.className = "trip-title-main";
+        titleSpan.textContent = titleText;
+
+        const dateTimeSpan = document.createElement("span");
+        dateTimeSpan.className = "trip-datetime-sub";
+        dateTimeSpan.textContent = `${formatDisplayDate(ride.date)} • ${formatDisplayTime(ride.time)}`;
+
+        tdDate.append(titleSpan, dateTimeSpan);
+
         if (hasRoute) {
+          const tagRow = document.createElement("div");
+          tagRow.className = "tag-row";
           const gpsBadge = document.createElement("span");
           gpsBadge.className = "gps-tag";
           gpsBadge.textContent = "App GPS";
           tagRow.append(gpsBadge);
+          tdDate.append(tagRow);
         }
-        if (ride.note) {
-          const noteBadge = document.createElement("span");
-          noteBadge.className = "note-tag";
-          noteBadge.textContent = ride.note;
-          tagRow.append(noteBadge);
+
+        if (hasRoute && ride.route.places?.length) {
+          const placesSummary = formatPlacesSummary(ride.route.places);
+          if (placesSummary && placesSummary !== titleText) {
+            const placesSpan = document.createElement("span");
+            placesSpan.className = "places-preview";
+            placesSpan.textContent = placesSummary;
+            tdDate.append(placesSpan);
+          }
         }
-        tdDate.append(tagRow);
+
+        // Speed Mode
+        const tdMode = document.createElement("td");
+        tdMode.dataset.label = "Mode";
+        const modeBadge = document.createElement("span");
+        modeBadge.className = "scooter-mode-badge";
+        modeBadge.textContent = SCOOTER_MODES[ride.mode]?.label || "Speed 1";
+        tdMode.append(modeBadge);
+
+        // Distance & Avg Speed
+        const tdDist = document.createElement("td");
+        tdDist.dataset.label = "Distance";
+        const distMain = document.createElement("span");
+        distMain.className = "cell-main";
+        distMain.textContent = `${formatNumber(ride.distanceKm, 2)} km`;
+        tdDist.append(distMain);
+        if (ride.avgSpeedKmh !== undefined && ride.avgSpeedKmh !== null) {
+          const spdSub = document.createElement("span");
+          spdSub.className = "cell-sub";
+          spdSub.textContent = `Avg ${formatNumber(ride.avgSpeedKmh, 1)} km/h`;
+          tdDist.append(spdSub);
+        }
+
+        // Battery Used
+        const tdBatt = document.createElement("td");
+        tdBatt.dataset.label = "Battery";
+        const battMain = document.createElement("span");
+        battMain.className = "cell-main";
+        battMain.textContent = ride.batteryIsActual
+          ? `${formatNumber(ride.batteryUsedPct, 0)}%`
+          : `~${formatNumber(ride.batteryUsedPct, 1)}%`;
+        const battSub = document.createElement("span");
+        battSub.className = "cell-sub";
+        battSub.textContent = ride.batteryIsActual ? "Actual" : "Estimated";
+        tdBatt.append(battMain, battSub);
+
+        // Electricity Cost
+        const tdCost = document.createElement("td");
+        tdCost.dataset.label = "Elec. Cost";
+        const costMain = document.createElement("span");
+        costMain.className = "scooter-cell-main";
+        costMain.textContent = formatPeso(ride.elecCost);
+        const costSub = document.createElement("span");
+        costSub.className = "scooter-cell-sub";
+        costSub.textContent = `${formatPeso(ride.costPerKm)}/km`;
+        tdCost.append(costMain, costSub);
+
+        // Savings vs Raize
+        const tdVsRaize = document.createElement("td");
+        tdVsRaize.dataset.label = "vs. Raize";
+        const raizeRef = getRaizeReferenceCost(ride.distanceKm);
+        if (raizeRef && raizeRef.totalCost !== null) {
+          const saved = raizeRef.totalCost - ride.elecCost;
+          const rMain = document.createElement("span");
+          rMain.className = "cell-main";
+          rMain.textContent = saved >= 0 ? `Save ${formatPeso(saved)}` : formatPeso(raizeRef.totalCost);
+          const rSub = document.createElement("span");
+          rSub.className = "cell-sub";
+          rSub.textContent = `Raize ${formatPeso(raizeRef.totalCost)}`;
+          tdVsRaize.append(rMain, rSub);
+        } else {
+          tdVsRaize.textContent = "—";
+        }
+
+        // Actions
+        const tdActions = document.createElement("td");
+        const actionsWrap = document.createElement("div");
+        actionsWrap.className = "row-actions";
+
+        if (hasRoute) {
+          const mapBtn = document.createElement("button");
+          mapBtn.type = "button";
+          mapBtn.className = "btn-icon map-btn";
+          mapBtn.textContent = "View Map";
+          mapBtn.addEventListener("click", () => openRouteModal(ride, { isScooter: true }));
+          actionsWrap.append(mapBtn);
+        }
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn-icon";
+        editBtn.textContent = "Edit";
+        editBtn.addEventListener("click", () => startEditScooterRide(ride.id));
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "btn-icon delete";
+        deleteBtn.textContent = "Delete";
+        deleteBtn.addEventListener("click", () => deleteScooterRide(ride.id));
+
+        actionsWrap.append(editBtn, deleteBtn);
+        tdActions.append(actionsWrap);
+
+        tr.append(tdDate, tdMode, tdDist, tdBatt, tdCost, tdVsRaize, tdActions);
+        scooterRideTbody.append(tr);
       }
-
-      if (hasRoute && ride.route.places?.length) {
-        const placesSpan = document.createElement("span");
-        placesSpan.className = "places-preview";
-        placesSpan.textContent = formatPlacesSummary(ride.route.places);
-        tdDate.append(placesSpan);
-      }
-
-      // Speed Mode
-      const tdMode = document.createElement("td");
-      tdMode.dataset.label = "Mode";
-      const modeBadge = document.createElement("span");
-      modeBadge.className = "scooter-mode-badge";
-      modeBadge.textContent = SCOOTER_MODES[ride.mode]?.label || "Speed 1";
-      tdMode.append(modeBadge);
-
-      // Distance & Avg Speed
-      const tdDist = document.createElement("td");
-      tdDist.dataset.label = "Distance";
-      const distMain = document.createElement("span");
-      distMain.className = "cell-main";
-      distMain.textContent = `${formatNumber(ride.distanceKm, 2)} km`;
-      tdDist.append(distMain);
-      if (ride.avgSpeedKmh !== undefined && ride.avgSpeedKmh !== null) {
-        const spdSub = document.createElement("span");
-        spdSub.className = "cell-sub";
-        spdSub.textContent = `Avg ${formatNumber(ride.avgSpeedKmh, 1)} km/h`;
-        tdDist.append(spdSub);
-      }
-
-      // Battery Used
-      const tdBatt = document.createElement("td");
-      tdBatt.dataset.label = "Battery";
-      const battMain = document.createElement("span");
-      battMain.className = "cell-main";
-      battMain.textContent = ride.batteryIsActual
-        ? `${formatNumber(ride.batteryUsedPct, 0)}%`
-        : `~${formatNumber(ride.batteryUsedPct, 1)}%`;
-      const battSub = document.createElement("span");
-      battSub.className = "cell-sub";
-      battSub.textContent = ride.batteryIsActual ? "Actual" : "Estimated";
-      tdBatt.append(battMain, battSub);
-
-      // Electricity Cost
-      const tdCost = document.createElement("td");
-      tdCost.dataset.label = "Elec. Cost";
-      const costMain = document.createElement("span");
-      costMain.className = "scooter-cell-main";
-      costMain.textContent = formatPeso(ride.elecCost);
-      const costSub = document.createElement("span");
-      costSub.className = "scooter-cell-sub";
-      costSub.textContent = `${formatPeso(ride.costPerKm)}/km`;
-      tdCost.append(costMain, costSub);
-
-      // Savings vs Raize
-      const tdVsRaize = document.createElement("td");
-      tdVsRaize.dataset.label = "vs. Raize";
-      const raizeRef = getRaizeReferenceCost(ride.distanceKm);
-      if (raizeRef && raizeRef.totalCost !== null) {
-        const saved = raizeRef.totalCost - ride.elecCost;
-        const rMain = document.createElement("span");
-        rMain.className = "cell-main";
-        rMain.textContent = saved >= 0 ? `Save ${formatPeso(saved)}` : formatPeso(raizeRef.totalCost);
-        const rSub = document.createElement("span");
-        rSub.className = "cell-sub";
-        rSub.textContent = `Raize ${formatPeso(raizeRef.totalCost)}`;
-        tdVsRaize.append(rMain, rSub);
-      } else {
-        tdVsRaize.textContent = "—";
-      }
-
-      // Actions
-      const tdActions = document.createElement("td");
-      const actionsWrap = document.createElement("div");
-      actionsWrap.className = "row-actions";
-
-      if (hasRoute) {
-        const mapBtn = document.createElement("button");
-        mapBtn.type = "button";
-        mapBtn.className = "btn-icon map-btn";
-        mapBtn.textContent = "View Map";
-        mapBtn.addEventListener("click", () => openRouteModal(ride, { isScooter: true }));
-        actionsWrap.append(mapBtn);
-      }
-
-      const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "btn-icon";
-      editBtn.textContent = "Edit";
-      editBtn.addEventListener("click", () => startEditScooterRide(ride.id));
-
-      const deleteBtn = document.createElement("button");
-      deleteBtn.type = "button";
-      deleteBtn.className = "btn-icon delete";
-      deleteBtn.textContent = "Delete";
-      deleteBtn.addEventListener("click", () => deleteScooterRide(ride.id));
-
-      actionsWrap.append(editBtn, deleteBtn);
-      tdActions.append(actionsWrap);
-
-      tr.append(tdDate, tdMode, tdDist, tdBatt, tdCost, tdVsRaize, tdActions);
-      scooterRideTbody.append(tr);
     }
   }
 
@@ -5684,6 +6084,11 @@
   }
 
   // Initialize
+  const initialDedupe = dedupeTripsList(trips);
+  if (initialDedupe.removedIds.length > 0) {
+    trips = initialDedupe.trips;
+    saveTrips();
+  }
   applyMapTheme(mapTheme);
   syncTrafficUi();
   setCurrentDateTime();

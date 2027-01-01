@@ -9,10 +9,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Raize Tracker" />
   <title>Toyota Raize — Fuel, Maintenance &amp; Route Tracker</title>
-  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=18" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=18" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=18" />
-  <link rel="manifest" href="manifest.webmanifest?v=18" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=19" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=19" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=19" />
+  <link rel="manifest" href="manifest.webmanifest?v=19" />
   <link
     rel="stylesheet"
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -23,7 +23,7 @@
     href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
     crossorigin=""
   />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=19" />
 </head>
 <body>
   <div class="app-shell">
@@ -31,7 +31,7 @@
       <div class="brand">
         <div class="brand-badge">
           <img
-            src="icons/icon-192.png?v=18"
+            src="icons/icon-192.png?v=19"
             alt="Toyota Raize Tracker icon"
             class="brand-icon-img"
             width="46"
@@ -431,14 +431,14 @@
             <div class="form-row">
               <div class="field">
                 <label for="trip-note">
-                  Trip Note <span class="optional">(optional)</span>
+                  Trip Title / Note <span class="optional">(optional)</span>
                 </label>
                 <input
                   type="text"
                   id="trip-note"
                   name="note"
                   maxlength="60"
-                  placeholder="e.g. Heavy traffic / Highway"
+                  placeholder="e.g. 44 to Home, C5 expressway"
                 />
               </div>
             </div>
@@ -555,7 +555,7 @@
               <table class="trip-table">
                 <thead>
                   <tr>
-                    <th>Date &amp; Time</th>
+                    <th>Trip &amp; Date</th>
                     <th>Avg (km/L)</th>
                     <th>Distance</th>
                     <th>Fuel</th>
@@ -572,16 +572,20 @@
           </section>
         </div>
 
-        <!-- Raize Maintenance Wear Rate Calculator -->
+        <!-- Vehicle Maintenance Wear Rate Calculator (Toyota Raize & Toyota Veloz) -->
         <section class="card maint-card maint-pane" id="maint-section" aria-labelledby="maint-heading">
           <div class="card-header">
             <div>
-              <h2 id="maint-heading">Raize Maintenance Wear Rate</h2>
+              <h2 id="maint-heading">Vehicle Maintenance Wear Rate</h2>
               <p class="card-sub">
-                PH wear-and-tear allocation: <strong id="maint-header-summary">₱1.60 / km</strong>
+                <span id="maint-vehicle-label">Toyota Raize</span> PH wear-and-tear:
+                <strong id="maint-header-summary">₱1.60 / km</strong>
               </p>
             </div>
             <div class="maint-header-actions">
+              <button type="button" id="apply-maint-rate-btn" class="btn-ghost" title="Apply this vehicle's wear rate to the Trip Form">
+                Use Rate
+              </button>
               <button type="button" id="reset-maint-btn" class="btn-ghost">
                 Reset Defaults
               </button>
@@ -595,6 +599,17 @@
                 Customize
               </button>
             </div>
+          </div>
+
+          <div class="maint-vehicle-tabs" id="maint-vehicle-tabs" role="tablist" aria-label="Select vehicle maintenance profile">
+            <button type="button" class="maint-vehicle-btn active" data-maint-vehicle="raize" role="tab" aria-selected="true">
+              <span class="mv-name">Toyota Raize</span>
+              <strong id="maint-raize-chip-rate" class="mv-rate">₱1.60 / km</strong>
+            </button>
+            <button type="button" class="maint-vehicle-btn" data-maint-vehicle="veloz" role="tab" aria-selected="false">
+              <span class="mv-name">Toyota Veloz</span>
+              <strong id="maint-veloz-chip-rate" class="mv-rate">₱2.02 / km</strong>
+            </button>
           </div>
 
           <div id="maint-body" class="maint-body collapsed">
@@ -611,7 +626,7 @@
                 <tbody id="maint-tbody"></tbody>
                 <tfoot>
                   <tr>
-                    <td colspan="3"><strong>Total Wear Rate</strong></td>
+                    <td colspan="3"><strong id="maint-total-label">Toyota Raize Total Wear Rate</strong></td>
                     <td><strong id="maint-total-rate">₱1.60 / km</strong></td>
                   </tr>
                 </tfoot>
@@ -1437,6 +1452,6 @@
     src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"
     crossorigin=""
   ></script>
-  <script src="app.js?v=18"></script>
+  <script src="app.js?v=19"></script>
 </body>
 </html>
