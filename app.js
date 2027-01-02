@@ -167,6 +167,14 @@
   const authSignoutBtn = document.getElementById("auth-signout-btn");
 
   // Form elements
+  const liveTripTitleInput = document.getElementById("live-trip-title");
+  const liveAvgKmlInput = document.getElementById("live-avg-kml");
+  const liveDistanceKmInput = document.getElementById("live-distance-km");
+  const manualDriveCard = document.getElementById("manual-drive-card");
+  const manualDriveToggleBtn = document.getElementById("manual-drive-toggle-btn");
+  const manualDriveTogglePill = document.getElementById("manual-drive-toggle-pill");
+  const manualDriveBody = document.getElementById("manual-drive-body");
+
   const form = document.getElementById("trip-form");
   const dateInput = document.getElementById("trip-date");
   const timeInput = document.getElementById("trip-time");
@@ -1316,6 +1324,9 @@
         points: trackingState.points.slice(-MAX_STORED_POINTS),
         stops: trackingState.stops,
         dwellAnchor: trackingState.dwellAnchor,
+        liveTripTitle: liveTripTitleInput ? liveTripTitleInput.value : "",
+        liveAvgKml: liveAvgKmlInput ? liveAvgKmlInput.value : "",
+        liveDistanceKm: liveDistanceKmInput ? liveDistanceKmInput.value : "",
       };
       localStorage.setItem(ACTIVE_TRACK_KEY, JSON.stringify(snapshot));
     } catch {
@@ -1760,6 +1771,18 @@
       wakeLock: null,
     };
 
+    if (vehicle === "raize") {
+      if (liveTripTitleInput && typeof parsed.liveTripTitle === "string") {
+        liveTripTitleInput.value = parsed.liveTripTitle;
+      }
+      if (liveAvgKmlInput && typeof parsed.liveAvgKml === "string") {
+        liveAvgKmlInput.value = parsed.liveAvgKml;
+      }
+      if (liveDistanceKmInput && typeof parsed.liveDistanceKm === "string") {
+        liveDistanceKmInput.value = parsed.liveDistanceKm;
+      }
+    }
+
     setTrackingButtons(true, vehicle);
     setTrackerStatus("live", vehicle);
     updateTrackerMetrics();
@@ -1823,6 +1846,18 @@
       wakeLock: null,
     };
 
+    if (vehicle === "raize") {
+      if (liveTripTitleInput && typeof parsed.liveTripTitle === "string") {
+        liveTripTitleInput.value = parsed.liveTripTitle;
+      }
+      if (liveAvgKmlInput && typeof parsed.liveAvgKml === "string") {
+        liveAvgKmlInput.value = parsed.liveAvgKml;
+      }
+      if (liveDistanceKmInput && typeof parsed.liveDistanceKm === "string") {
+        liveDistanceKmInput.value = parsed.liveDistanceKm;
+      }
+    }
+
     setTrackingButtons(true, vehicle);
     setTrackerStatus("live", vehicle);
     updateTrackerMetrics();
@@ -1847,11 +1882,69 @@
     );
   }
 
-  async function fetchOsrmDrivingSegment(fromPt, toPt) {
+  function computeBearingDeg(a, b) {
+    const lat1 = (a.lat * Math.PI) / 180;
+    const lat2 = (b.lat * Math.PI) / 180;
+    const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+    const y = Math.sin(dLng) * Math.cos(lat2);
+    const x =
+      Math.cos(lat1) * Math.sin(lat2) -
+      Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+    return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  }
+
+  function hasFalseDetourLoop(fromPt, toPt, routePoints) {
+    if (!Array.isArray(routePoints) || routePoints.length < 3) return false;
+    const refLatRad = ((fromPt.lat + toPt.lat) * 0.5 * Math.PI) / 180;
+    const mPerDegLat = 111320;
+    const mPerDegLng = 111320 * Math.cos(refLatRad);
+
+    const dx = (toPt.lng - fromPt.lng) * mPerDegLng;
+    const dy = (toPt.lat - fromPt.lat) * mPerDegLat;
+    const straightM = Math.hypot(dx, dy);
+    if (straightM < 30) return true;
+    const ux = dx / straightM;
+    const uy = dy / straightM;
+
+    const maxAllowedPerpM = Math.max(75, straightM * 0.35);
+    let reverseDistM = 0;
+
+    for (let i = 1; i < routePoints.length; i += 1) {
+      const p0 = routePoints[i - 1];
+      const p1 = routePoints[i];
+      const perpM = pointToSegmentMeters(p1, fromPt, toPt);
+      if (perpM > maxAllowedPerpM) return true;
+
+      const sx = (p1.lng - p0.lng) * mPerDegLng;
+      const sy = (p1.lat - p0.lat) * mPerDegLat;
+      const segM = Math.hypot(sx, sy);
+      if (segM > 1) {
+        const dot = (sx * ux + sy * uy) / segM;
+        // Negative dot < -0.45 means segment is heading >117 deg backwards (U-turn reversal)
+        if (dot < -0.45) {
+          reverseDistM += segM;
+          if (reverseDistM >= 25) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  async function fetchOsrmDrivingSegment(fromPt, toPt, headingDeg = null) {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 4500);
     try {
-      const url = `https://router.project-osrm.org/route/v1/driving/${fromPt.lng},${fromPt.lat};${toPt.lng},${toPt.lat}?overview=full&geometries=geojson`;
+      const params = new URLSearchParams({
+        overview: "full",
+        geometries: "geojson",
+        continue_straight: "true",
+        radiuses: "25;25",
+      });
+      if (Number.isFinite(headingDeg)) {
+        const rounded = Math.round(((headingDeg % 360) + 360) % 360);
+        params.set("bearings", `${rounded},60;`);
+      }
+      const url = `https://router.project-osrm.org/route/v1/driving/${fromPt.lng},${fromPt.lat};${toPt.lng},${toPt.lat}?${params.toString()}`;
       const res = await fetch(url, { signal: controller.signal });
       if (!res.ok) return null;
       const data = await res.json();
@@ -1873,8 +1966,34 @@
   async function snapGapSegmentToRoad(fromPt, toPt, straightKm) {
     const snapshotStart = trackingState?.startedAt;
     const vehicle = trackingState?.vehicle || "raize";
-    const osrm = await fetchOsrmDrivingSegment(fromPt, toPt);
+
+    // Estimate travel heading before the gap so OSRM doesn't snap to the opposite lane or side street
+    let headingDeg = null;
+    if (trackingState && trackingState.points.length >= 2) {
+      const fromIdx = trackingState.points.indexOf(fromPt);
+      if (fromIdx > 0) {
+        const prevPt = trackingState.points[fromIdx - 1];
+        if (haversineKm(prevPt.lat, prevPt.lng, fromPt.lat, fromPt.lng) * 1000 >= 8) {
+          headingDeg = computeBearingDeg(prevPt, fromPt);
+        }
+      }
+    }
+    if (!Number.isFinite(headingDeg)) {
+      headingDeg = computeBearingDeg(fromPt, toPt);
+    }
+
+    const osrm = await fetchOsrmDrivingSegment(fromPt, toPt, headingDeg);
     if (!osrm || !trackingState || trackingState.startedAt !== snapshotStart) return;
+
+    // Reject OSRM detours that invent a left-turn + U-turn loop or exceed 1.45x straight distance
+    if (
+      osrm.roadKm === null ||
+      osrm.roadKm < straightKm * 0.9 ||
+      osrm.roadKm > straightKm * 1.45 ||
+      hasFalseDetourLoop(fromPt, toPt, osrm.points)
+    ) {
+      return;
+    }
 
     const toIdx = trackingState.points.indexOf(toPt);
     if (toIdx <= 0) return;
@@ -1889,9 +2008,7 @@
     if (snappedPts.length > 0) {
       trackingState.points.splice(toIdx, 0, ...snappedPts);
     }
-    if (osrm.roadKm !== null && osrm.roadKm >= straightKm * 0.9 && osrm.roadKm <= straightKm * 3.5) {
-      trackingState.distanceKm += osrm.roadKm - straightKm;
-    }
+    trackingState.distanceKm += osrm.roadKm - straightKm;
 
     createOrUpdateLiveMarkers(trackingState.points, vehicle);
     updateTrackerMetrics();
@@ -2001,6 +2118,81 @@
     return scrubbed;
   }
 
+  function isMultiPointFalseDetour(points, startIdx, endIdx) {
+    const a = points[startIdx];
+    const c = points[endIdx];
+    const dtMs = Math.max(0, (c.ts || 0) - (a.ts || 0));
+    if (dtMs > 45000) return null; // Only scrub brief background drift loops (< 45s)
+
+    let pathDistKm = 0;
+    let maxPerpM = 0;
+    for (let i = startIdx + 1; i <= endIdx; i += 1) {
+      pathDistKm += haversineKm(points[i - 1].lat, points[i - 1].lng, points[i].lat, points[i].lng);
+      if (i < endIdx) {
+        const perpM = pointToSegmentMeters(points[i], a, c);
+        if (perpM > maxPerpM) maxPerpM = perpM;
+      }
+    }
+
+    const pathDistM = pathDistKm * 1000;
+    if (pathDistM < 45 || pathDistM > 800 || maxPerpM < 18) return null;
+
+    const directDistKm = haversineKm(a.lat, a.lng, c.lat, c.lng);
+    const directDistM = directDistKm * 1000;
+    const detourRatio = pathDistM / Math.max(1, directDistM);
+    if (detourRatio < 1.85) return null;
+
+    // Confirm this is a false side-road/U-turn excursion while staying on the main road:
+    // Either it loops right back to the same spot quickly, OR the approach before `a` and `a->c` stay aligned forward.
+    const isQuickSelfLoop = directDistM < 25 && pathDistM >= 55 && dtMs <= 25000;
+    let isMainRoadContinuation = false;
+    if (startIdx > 0 && directDistM >= 15) {
+      const prev = points[startIdx - 1];
+      const refLatRad = (a.lat * Math.PI) / 180;
+      const mPerDegLat = 111320;
+      const mPerDegLng = 111320 * Math.cos(refLatRad);
+      const v1x = (a.lng - prev.lng) * mPerDegLng;
+      const v1y = (a.lat - prev.lat) * mPerDegLat;
+      const v2x = (c.lng - a.lng) * mPerDegLng;
+      const v2y = (c.lat - a.lat) * mPerDegLat;
+      const len1 = Math.hypot(v1x, v1y);
+      const len2 = Math.hypot(v2x, v2y);
+      if (len1 >= 8 && len2 >= 15) {
+        const cosForward = (v1x * v2x + v1y * v2y) / (len1 * len2);
+        // cosForward > 0.35 (~<70 deg): vehicle continued forward along the main road
+        if (cosForward > 0.35) {
+          isMainRoadContinuation = true;
+        }
+      }
+    }
+
+    if (!isQuickSelfLoop && !isMainRoadContinuation) return null;
+    return { pathDistKm, directDistKm };
+  }
+
+  function scrubTrailingDetourLoop(state) {
+    if (!state || state.points.length < 4) return false;
+    let scrubbed = false;
+    let found = true;
+    while (found && state.points.length >= 4) {
+      found = false;
+      const endIdx = state.points.length - 1;
+      const maxSpan = Math.min(7, endIdx);
+      for (let span = 3; span <= maxSpan; span += 1) {
+        const startIdx = endIdx - span;
+        const match = isMultiPointFalseDetour(state.points, startIdx, endIdx);
+        if (match) {
+          state.points.splice(startIdx + 1, span - 1);
+          state.distanceKm = Math.max(0, state.distanceKm - (match.pathDistKm - match.directDistKm));
+          scrubbed = true;
+          found = true;
+          break;
+        }
+      }
+    }
+    return scrubbed;
+  }
+
   function scrubRouteSpikes(points) {
     if (!Array.isArray(points) || points.length < 3) return points;
     const cleaned = points.slice();
@@ -2011,6 +2203,18 @@
           cleaned.splice(i, 1);
           i -= 1;
           removedAny = true;
+        }
+      }
+      for (let endIdx = 3; endIdx < cleaned.length; endIdx += 1) {
+        const maxSpan = Math.min(7, endIdx);
+        for (let span = 3; span <= maxSpan; span += 1) {
+          const startIdx = endIdx - span;
+          if (isMultiPointFalseDetour(cleaned, startIdx, endIdx)) {
+            cleaned.splice(startIdx + 1, span - 1);
+            endIdx = Math.max(2, startIdx + 2);
+            removedAny = true;
+            break;
+          }
         }
       }
       if (!removedAny) break;
@@ -2258,8 +2462,9 @@
       trackingState.distanceKm += stepKm;
       trackingState.points.push(newPt);
 
-      // Immediately scrub any 1-point lateral boomerang spike and refund fake distance
+      // Immediately scrub any 1-point boomerang spike or multi-point false detour loop and refund fake distance
       scrubTrailingSpike(trackingState);
+      scrubTrailingDetourLoop(trackingState);
 
       createOrUpdateLiveMarkers(trackingState.points, vehicle, accuracy);
 
@@ -2547,20 +2752,34 @@
       return;
     }
 
-    const avgKmlVal = Number.parseFloat(avgKmlInput.value);
+    const liveTitle = liveTripTitleInput ? liveTripTitleInput.value.trim() : "";
+    const liveAvgKmlRaw = liveAvgKmlInput ? liveAvgKmlInput.value.trim() : "";
+    const liveDistRaw = liveDistanceKmInput ? liveDistanceKmInput.value.trim() : "";
+
+    const avgKmlVal =
+      liveAvgKmlRaw !== ""
+        ? Number.parseFloat(liveAvgKmlRaw)
+        : Number.parseFloat(avgKmlInput.value);
+    const parsedLiveDist = liveDistRaw !== "" ? Number.parseFloat(liveDistRaw) : NaN;
+    const finalDistanceKm =
+      Number.isFinite(parsedLiveDist) && parsedLiveDist > 0
+        ? Number(parsedLiveDist.toFixed(2))
+        : distanceKm;
+    const finalNote = liveTitle || noteInput.value.trim();
+
     const rawPrice = priceInput.value.trim();
     const fuelPrice = rawPrice === "" ? 0 : Number.parseFloat(rawPrice);
     const rawRate = Number.parseFloat(maintRateInput.value);
     const maintRate = Number.isFinite(rawRate) && rawRate >= 0 ? rawRate : 0;
 
-    const costs = computeOperatingCosts(distanceKm, avgKmlVal, fuelPrice, maintRate);
+    const costs = computeOperatingCosts(finalDistanceKm, avgKmlVal, fuelPrice, maintRate);
 
     const tripRecord = {
       id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
       date: finished.startDate,
       time: finished.startTime,
       avgKml: costs.litersUsed !== null ? avgKmlVal : null,
-      distanceKm,
+      distanceKm: finalDistanceKm,
       litersUsed: costs.litersUsed,
       fuelPrice: Number.isFinite(fuelPrice) && fuelPrice > 0 ? fuelPrice : 0,
       cost: costs.gasCost,
@@ -2571,11 +2790,12 @@
       allInPerKm: costs.allInPerKm,
       avgSpeedKmh,
       maxSpeedKmh,
-      note: noteInput.value.trim(),
+      note: finalNote,
       route: {
         points: storedPoints,
         places,
         durationMs,
+        gpsDistanceKm: distanceKm,
       },
     };
 
@@ -2592,6 +2812,10 @@
       renderAll();
       cloudUpsertTrip(tripRecord);
     }
+
+    if (liveTripTitleInput) liveTripTitleInput.value = "";
+    if (liveAvgKmlInput) liveAvgKmlInput.value = "";
+    if (liveDistanceKmInput) liveDistanceKmInput.value = "";
 
     setTrackingButtons(false, "raize");
     setTrackerStatus("idle", "raize");
@@ -3237,6 +3461,32 @@
     updatePreview();
   }
 
+  function setManualDriveExpanded(expanded) {
+    if (!manualDriveBody || !manualDriveToggleBtn) return;
+    const isOpen = Boolean(expanded);
+    manualDriveBody.hidden = !isOpen;
+    manualDriveToggleBtn.setAttribute("aria-expanded", String(isOpen));
+    if (manualDriveCard) manualDriveCard.classList.toggle("expanded", isOpen);
+    if (manualDriveTogglePill) {
+      manualDriveTogglePill.textContent = isOpen ? "Hide Form ▴" : "Log Manually ▾";
+    }
+  }
+
+  if (manualDriveToggleBtn && manualDriveBody) {
+    manualDriveToggleBtn.addEventListener("click", () => {
+      setManualDriveExpanded(manualDriveBody.hidden);
+    });
+  }
+
+  [liveTripTitleInput, liveAvgKmlInput, liveDistanceKmInput].forEach((inputEl) => {
+    if (!inputEl) return;
+    inputEl.addEventListener("input", () => {
+      if (trackingState && trackingState.vehicle === "raize") {
+        saveActiveTrackingState();
+      }
+    });
+  });
+
   function startEditTrip(id) {
     const trip = trips.find((item) => item.id === id);
     if (!trip) return;
@@ -3260,6 +3510,7 @@
     resetBtn.textContent = "Cancel Edit";
     clearError();
     updatePreview();
+    setManualDriveExpanded(true);
     setActiveTab("track");
     avgKmlInput.focus();
   }
@@ -4380,13 +4631,15 @@
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
-      if (trackingState && navigator.geolocation) {
-        // Grab an immediate fix upon returning from another app and refresh wake lock
+      if (trackingState && navigator.geolocation && !trackingState.usingNativeBgGps) {
+        // Grab an immediate fix upon returning from another app (web/browser only; native APK already streams pure GNSS)
         navigator.geolocation.getCurrentPosition(handlePosition, () => {}, {
           enableHighAccuracy: true,
           maximumAge: 0,
           timeout: 10000,
         });
+      }
+      if (trackingState) {
         requestWakeLock().then((sentinel) => {
           if (trackingState && !trackingState.wakeLock) {
             trackingState.wakeLock = sentinel;
@@ -6064,6 +6317,7 @@
           } else {
             distanceInput.value = distStr;
             updatePreview();
+            setManualDriveExpanded(true);
             showToast(`Applied ${distStr} km to Log a Drive`);
           }
         });

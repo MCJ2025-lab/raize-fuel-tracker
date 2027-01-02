@@ -40,7 +40,7 @@ public class BackgroundGpsService extends Service {
 
     private static final long GPS_MIN_TIME_MS = 1000L;
     private static final float GPS_MIN_DISTANCE_M = 0f;
-    private static final float MAX_NATIVE_ACCURACY_M = 35f;
+    private static final float MAX_NATIVE_ACCURACY_M = 28f;
     private static final long MAX_FIX_AGE_NS = 10_000_000_000L; // 10 seconds
 
     private LocationManager locationManager;
@@ -51,6 +51,11 @@ public class BackgroundGpsService extends Service {
         if (location == null) return false;
         // Only accept pure GNSS/GPS fixes — never mix cell/Wi-Fi NETWORK_PROVIDER into route tracking
         if (!LocationManager.GPS_PROVIDER.equals(location.getProvider())) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (location.isMock()) return false;
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
+            if (location.isFromMockProvider()) return false;
+        }
 
         double lat = location.getLatitude();
         double lng = location.getLongitude();

@@ -257,8 +257,13 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   margin-bottom: 16px;
+}
+
+.card-header > div:first-child {
+  min-width: 0;
 }
 
 .wrap-header {
@@ -280,7 +285,9 @@ body {
 .tracker-header-right {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
 }
 
 .btn-xs {
@@ -2195,6 +2202,55 @@ button:disabled {
 }
 
 @media (max-width: 560px) {
+  .app-shell {
+    padding: 12px 10px 72px;
+    overflow-x: clip;
+  }
+
+  .card {
+    padding: 14px 12px;
+  }
+
+  .tracker-card > .card-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .tracker-header-right {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .tracker-header-right .status-pill {
+    margin-left: auto;
+  }
+
+  .gmap-top-pill {
+    left: 10px;
+    right: 60px;
+    transform: none;
+    max-width: none;
+    padding: 6px 10px;
+    gap: 6px;
+    font-size: 0.72rem;
+    justify-content: space-between;
+  }
+
+  .gmap-pill-status {
+    gap: 6px;
+  }
+
+  .gmap-pill-stats {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .live-log-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
   .two-col,
   .preview-box,
   .tracker-controls,
@@ -2664,4 +2720,120 @@ button:disabled {
 #scooter-ride-distance[readonly] {
   opacity: 0.88;
   cursor: not-allowed;
+}
+
+/* Live Drive Map Stop Log Inputs */
+.live-log-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.live-log-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.live-log-heading span {
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
+
+.live-log-box .field label {
+  font-size: 0.74rem;
+  margin-bottom: 4px;
+}
+
+.live-log-box input {
+  height: 38px;
+  font-size: 0.88rem;
+}
+
+.live-log-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* Collapsible Manual Unrecorded GPS Drive Prompt */
+.manual-drive-card {
+  padding: 14px 16px;
+}
+
+.manual-drive-card.expanded {
+  padding: 20px;
+}
+
+.manual-drive-prompt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 2px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.manual-drive-prompt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.manual-drive-prompt-text strong {
+  font-size: 0.94rem;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.manual-drive-prompt-text span {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.manual-drive-prompt-pill {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 650;
+  background: rgba(59, 130, 246, 0.14);
+  color: #93c5fd;
+  border: 1px solid rgba(59, 130, 246, 0.32);
+  white-space: nowrap;
+}
+
+.manual-drive-prompt:hover .manual-drive-prompt-pill {
+  background: rgba(59, 130, 246, 0.24);
+  border-color: rgba(96, 165, 250, 0.55);
+}
+
+.manual-drive-body {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.manual-drive-body[hidden] {
+  display: none !important;
 }
