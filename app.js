@@ -987,6 +987,7 @@
       tdName.append(nameSpan, noteSpan);
 
       const tdInterval = document.createElement("td");
+      tdInterval.dataset.label = "Interval (km)";
       const intervalInput = document.createElement("input");
       intervalInput.type = "number";
       intervalInput.className = "maint-input";
@@ -996,6 +997,7 @@
       intervalInput.setAttribute("aria-label", `${item.name} interval in km`);
 
       const tdCost = document.createElement("td");
+      tdCost.dataset.label = "Est. Cost (₱)";
       const costInput = document.createElement("input");
       costInput.type = "number";
       costInput.className = "maint-input";
@@ -1005,6 +1007,7 @@
       costInput.setAttribute("aria-label", `${item.name} cost in pesos`);
 
       const tdRate = document.createElement("td");
+      tdRate.dataset.label = "Cost / km";
       const itemRate = item.intervalKm > 0 ? item.cost / item.intervalKm : 0;
       tdRate.textContent = `${formatPeso(itemRate)} / km`;
 
@@ -3096,8 +3099,11 @@
       groupTr.append(groupTd);
       tripTbody.append(groupTr);
 
+      let tripCardIndex = 0;
       for (const trip of dayTrips) {
         const tr = document.createElement("tr");
+        tr.className = tripCardIndex % 2 === 0 ? "trip-row-even" : "trip-row-odd";
+        tripCardIndex += 1;
         const hasRoute = hasTripGpsRoute(trip);
         const maintCost =
           trip.maintCost !== undefined && trip.maintCost !== null && Number.isFinite(trip.maintCost)
@@ -4882,8 +4888,11 @@
       groupTr.append(groupTd);
       scooterRideTbody.append(groupTr);
 
+      let rideCardIndex = 0;
       for (const ride of dayRides) {
         const tr = document.createElement("tr");
+        tr.className = rideCardIndex % 2 === 0 ? "trip-row-even" : "trip-row-odd";
+        rideCardIndex += 1;
         const hasRoute = hasTripGpsRoute(ride);
 
         // Title on top, Date & Time underneath, then GPS badge & places
